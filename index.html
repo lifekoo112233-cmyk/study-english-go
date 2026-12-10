@@ -565,18 +565,65 @@ function unlockAudio() { // 아이폰은 처음 누를 때 한 번 재생해 둬
   if (audioUnlocked || audioDone) return; audioUnlocked = true;
   try { player.src = silentWav(); player.play().then(() => { if (!audioDone) player.pause(); }).catch(() => {}); } catch {}
 }
+/* 끊김 방지 재생
+   - 다른 앱 소리(알림·전화 등)나 이어폰 변화로 브라우저가 멈추면, 잠시 뒤 같은 자리에서 다시 재생(최대 6번, 약 23초)
+   - 재생 시작이 막히면 건너뛰지 않고 다시 시도
+   - 소리가 진행되지 않고 멈춰 있으면 다시 재생을 걸어 줌
+   - 결과: 'ended'(끝까지) | 'stopped'(내가 멈춤) | 'failed'(계속 막힘) */
+let selfPause = false, userPaused = false;
 function playAudio(url, r, title) {
   return new Promise(res => {
-    const fin = () => { if (audioDone === fin) audioDone = null; player.onended = player.onerror = null; res(); };
-    audioDone = fin;
-    player.onended = player.onerror = fin;
+    let done = false, tries = 0, rt = null, lastT = -1, still = 0, errs = 0;
+    const cleanup = () => { player.onended = player.onerror = player.onpause = player.onplaying = null; clearTimeout(rt); clearInterval(wd); };
+    const fin = why => { if (done) return; done = true; if (audioDone === stop) audioDone = null; cleanup(); res(why); };
+    const stop = () => fin('stopped');
+    const kick = () => player.play().then(() => { player.playbackRate = r; }).catch(retry);
+    function retry() {
+      if (done || userPaused) return;
+      if (tries >= 6) { fin('failed'); return; }
+      const delay = [700, 1200, 2000, 3500, 6000, 9000][tries++];
+      clearTimeout(rt); rt = setTimeout(() => { if (!done && !userPaused) kick(); }, delay);
+    }
+    audioDone = stop;
+    player.onended = () => fin('ended');
+    player.onplaying = () => { tries = 0; still = 0; };
+    player.onpause = () => { if (done || selfPause || userPaused || player.ended) return; retry(); }; // 내가 멈춘 게 아니면 다시 재생
+    player.onerror = () => { if (done) return; if (++errs > 2) { fin('failed'); return; } const pos = player.currentTime || 0; player.src = url; try { player.currentTime = pos; } catch {} retry(); };
+    const wd = setInterval(() => { // 재생 중인데 시간이 안 흐르면(멈춤) 다시 재생
+      if (done || player.paused) return;
+      if (player.currentTime === lastT) { if (++still === 4) kick(); else if (still >= 10) fin('failed'); }
+      else { still = 0; lastT = player.currentTime; }
+    }, 1500);
+    selfPause = false;
     player.src = url; player.defaultPlaybackRate = r; player.playbackRate = r;
     try { player.preservesPitch = true; } catch {}
-    if ('mediaSession' in navigator && window.MediaMetadata) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: title || 'Daily News English', artist: cur ? cur.title : '', album: 'Daily News English' }); } catch {} }
-    player.play().then(() => { player.playbackRate = r; }).catch(fin);
+    if (title && 'mediaSession' in navigator && window.MediaMetadata) { try { navigator.mediaSession.metadata = new MediaMetadata({ title, artist: cur ? cur.title : '', album: 'Daily News English' }); navigator.mediaSession.playbackState = 'playing'; } catch {} }
+    kick();
   });
 }
-function stopAudio() { try { player.pause(); } catch {} if (audioDone) audioDone(); }
+function stopAudio() { selfPause = true; userPaused = false; try { player.pause(); } catch {} if (audioDone) audioDone(); }
+// 문장 사이 쉬는 시간: AI 음성일 때는 무음을 '재생'해서 쉰다 → 화면이 꺼져도 재생이 이어지고 타이머 지연이 없음
+const silenceUrls = new Map();
+function silenceUrl(ms) {
+  if (silenceUrls.has(ms)) return silenceUrls.get(ms);
+  const n = Math.max(80, Math.round(ms * 8)), b = new ArrayBuffer(44 + n), d = new DataView(b), w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) d.setUint8(44 + i, 128);
+  const u = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); silenceUrls.set(ms, u); return u;
+}
+async function gap(ms, t) {
+  if (t !== playToken) return;
+  if (!ttsOn()) return wait(ms);
+  const r = await playAudio(silenceUrl(ms), 1, null);
+  if (r === 'failed' && t === playToken) playFailed(); // 쉬는 동안에도 계속 막히면 멈추고 이어듣기로
+}
+// 계속 막혀서 재생을 못 하면: 멈추되 '이어듣기'로 그 자리부터 다시 들을 수 있게
+function playFailed() {
+  const keep = resume; stopAll(); resume = keep; paintPlaying();
+  if (view === 'study') render();
+  tip('🔇 다른 앱 소리 때문에 재생이 멈췄어요 — ▶ 이어듣기로 그 문장부터 계속 들을 수 있어요');
+}
 // 문장 읽기: AI 음성이 켜져 있으면 AI, 실패하면 기기 음성으로 대신
 async function speakSent(text, r, opt, t) {
   if (!ttsOn()) return speak(text, r);
@@ -584,6 +631,12 @@ async function speakSent(text, r, opt, t) {
   try { url = await getAudio(text, opt); }
   catch (e) {
     if (t !== undefined && t !== playToken) return;
+    // 인터넷이 잠깐 끊긴 경우를 위해 한 번 더 시도
+    if (t !== undefined) { await wait(1500); if (t !== playToken) return; try { url = await getAudio(text, opt); } catch {} }
+  }
+  if (!url) {
+    if (t !== undefined && t !== playToken) return;
+    const e = { message: '음성을 받지 못함' };
     if (!ttsWarned) { ttsWarned = true; tip('AI 음성 실패 → 기기 음성으로 읽어요 (' + e.message + ')'); }
     return speak(text, r);
   }
@@ -719,9 +772,10 @@ async function speakN(text, n, t) {
   for (let k = 0; k < n; k++) {
     if (t !== playToken) return false;
     if (sleepCheck()) return false;
-    await speakSent(text, rate, cur ? lvOpt(cur) : undefined, t);
+    const res = await speakSent(text, rate, cur ? lvOpt(cur) : undefined, t);
     if (t !== playToken) return false;
-    if (k < n - 1) await wait(500);
+    if (res === 'failed') { playFailed(); return false; }
+    if (k < n - 1) await gap(500, t);
   }
   logListen();
   return true;
@@ -836,10 +890,10 @@ async function playSet(from = 0, r0 = 0) {
       const row = document.querySelectorAll('.s')[i];
       if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
       if (!(await speakN(ss[i].en, repS, t))) return;
-      await wait(350);
+      await gap(350, t);
     }
     if (t !== playToken) return;
-    await wait(700);
+    await gap(700, t);
   }
   if (t === playToken) { resume = null; playing = false; playingKey = null; paintPlaying(); setPlayBtn(); wakeOff(); }
 }
@@ -869,9 +923,9 @@ async function playAllLessons(range, from) {
         const row = document.querySelectorAll('.s')[i];
         if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
         if (!(await speakN(ss[i].en, repS, t))) return;
-        await wait(350);
+        await gap(350, t);
       }
-      await wait(600);
+      await gap(600, t);
     }
     if (t !== playToken) return;
   }
@@ -894,11 +948,11 @@ async function playLoop(a, b, from) {
       const row = document.querySelectorAll('.s')[i];
       if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
       if (!(await speakN(ss[i].en, repS, t))) return;
-      await wait(350);
+      await gap(350, t);
     }
     if (t !== playToken) return;
     st = a;
-    await wait(700);
+    await gap(700, t);
   }
 }
 function abPick(i) {
@@ -1663,9 +1717,16 @@ function voicePreview(force) {
 // 잠금화면·이어폰 버튼으로 멈추기/다시 듣기
 if ('mediaSession' in navigator) {
   const ms = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
-  ms('pause', () => { stopAll(); paintPlaying(); });
+  // 잠금화면·이어폰의 일시정지 → 그 자리에서 잠시 멈춤(재생 순서는 유지), 재생 → 이어서
+  ms('pause', () => {
+    if (audioDone && !player.paused) { userPaused = true; selfPause = true; try { player.pause(); navigator.mediaSession.playbackState = 'paused'; } catch {} return; }
+    stopAll(); paintPlaying();
+  });
   ms('stop', () => { stopAll(); paintPlaying(); });
-  ms('play', () => { const b = $('#resumeBtn') || $('#playAll'); if (b) b.click(); });
+  ms('play', () => {
+    if (userPaused && audioDone) { userPaused = false; selfPause = false; player.play().catch(() => {}); try { navigator.mediaSession.playbackState = 'playing'; } catch {} return; }
+    const b = $('#resumeBtn') || $('#playAll'); if (b) b.click();
+  });
 }
 document.addEventListener('change', e => {
   if (e.target.id === 'voiceSel') { voiceCfg.name = e.target.value; saveVoiceCfg(); voicePreview(true); }
