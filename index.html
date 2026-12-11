@@ -151,6 +151,37 @@ textarea.t{min-height:220px;resize:vertical;line-height:1.5}
 .nmeta{font-size:12px;color:var(--sub);margin-top:6px}
 .nmeta a{color:var(--pri);font-weight:700;text-decoration:none}
 select.t{width:100%;border:1px solid #ddd;border-radius:10px;padding:11px;font-size:15px;font-family:inherit;background:#fff}
+.xcard{border:1px solid var(--line);border-radius:18px;background:#fff;padding:14px;margin:0 0 12px}
+.xcard.fold{padding:10px 14px}
+.xhead{display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+.xhead b{font-size:16px}.xhead span{font-size:12px;color:var(--sub)}
+.xseg{display:flex;gap:6px;margin:10px 0 6px}
+.xseg button{flex:1;border:1px solid var(--line);background:#fff;border-radius:16px;padding:7px 4px;font-size:13px;font-weight:700;color:#666;cursor:pointer}
+.xseg button.on{background:#fff3ee;color:var(--pri);border-color:var(--pri)}
+.xnav{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--sub);margin:4px 0}
+.xnav button{border:0;background:none;color:var(--pri);font-weight:700;font-size:13px;cursor:pointer;padding:6px 2px}
+.xnav button:disabled{color:#ccc;cursor:default}
+.xe{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+.xe span{font-size:21px;font-weight:800;color:var(--pri);line-height:1.3}
+.xk{font-size:15px;color:#444;margin:2px 0 8px}
+.xsrc,.xdl{background:#faf8f6;border-radius:12px;padding:8px 10px;margin-top:8px}
+.xsrc small,.xdl small{display:block;font-size:12px;color:var(--sub);margin-bottom:2px}
+.xl{display:flex;gap:8px;align-items:flex-start;padding:7px 0;cursor:pointer}
+.xl+.xl{border-top:1px dashed #eee}
+.xsp{flex:none;width:22px;height:22px;border-radius:50%;background:#222;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.xsp.b{background:var(--pri)}
+.xt{flex:1;min-width:0}.xen{font-size:15px;line-height:1.45}.xko{font-size:14px;color:var(--sub);line-height:1.45;margin-top:2px}
+.xl mark{background:#ffe3d6;color:inherit;border-radius:3px;padding:0 1px}
+.xl .pb{width:30px;height:30px;font-size:12px;flex:none}
+.xtip{font-size:13px;color:#245;background:#eef6ff;border-radius:10px;padding:8px 10px;margin-top:8px;line-height:1.5}
+.xbtns{display:flex;gap:6px;margin-top:8px}.xbtns .btn{flex:1;padding:9px;font-size:13px}
+.xhr{border:0;border-top:1px solid var(--line);margin:14px 0 6px}
+.xart{display:block;width:100%;text-align:left;border:0;background:none;color:var(--sub);font-size:13px;padding:10px 0 0;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xopt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.xopt button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:5px 10px;font-size:12px;cursor:pointer;color:#666}
+.xopt button.on{border-color:#222;color:#222;font-weight:700}
+.xopt small{font-size:11px;color:var(--sub)}
+.xmsg{font-size:13px;color:var(--sub);text-align:center;padding:16px 6px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -239,7 +270,7 @@ async function loadNews(force) {
   newsBusy = true; newsErr = '';
   try { const j = await newsGet('index.json'); newsIdx = j.articles || []; newsUpd = j.updated || ''; }
   catch (e) { newsErr = navigator.onLine === false ? '오프라인이에요' : (e.message || '기사 목록을 불러오지 못했어요'); newsIdx = null; }
-  newsBusy = false; if (view === 'home' && homeTab === 'news') render();
+  newsBusy = false; if (view === 'home') render();
 }
 async function openNews(file) {
   tip('기사 불러오는 중…');
@@ -1031,10 +1062,11 @@ function render() {
 function renderHome() {
   const list = [...lessons].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
   const htabs = `<div class="seg" style="margin:0 0 12px"><button class="${homeTab === 'mine' ? 'on' : ''}" data-htab="mine">📚 내 학습</button><button class="${homeTab === 'news' ? 'on' : ''}" data-htab="news">📰 뉴스읽기</button></div>`;
-  if (homeTab === 'news') { $('#app').innerHTML = `<div class="pad">${htabs}${newsListHtml()}</div>`; return; }
+  if (homeTab === 'news') { $('#app').innerHTML = `<div class="pad">${htabs}${exprHtml()}${newsListHtml()}</div>`; return; }
   $('#app').innerHTML = `<div class="pad">
     ${htabs}
     ${statsHtml()}
+    ${exprHtml()}
     <button class="btn full" id="newBtn">＋ 새 학습 추가</button>
     <div class="two" style="margin-top:8px">
       <button class="btn gray" data-vopen="learn">📒 외울 단어 ${vActive().filter(v => !v.known).length}</button>
@@ -1418,6 +1450,106 @@ $('#impFile').addEventListener('change', async e => {
   e.target.value = '';
 });
 
+/* ---------- 🗣 오늘의 표현 (A: 회화 목록 expressions.json · B: 오늘 뉴스 속 표현 news index의 expr) ---------- */
+let xList = null, xErr = '', xTab = lsGet('dne_xtab', 'talk'), xOff = 0, xKo = lsGet('dne_xko', '1') === '1', xHide = new Set(),
+  xAi = lsGet('dne_expr_ai', '0') === '1', xFold = lsGet('dne_xfold', '0') === '1';
+const xDay = off => { const d = new Date(); d.setDate(d.getDate() + off); return d; };
+const xDate = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+async function loadExpr() {
+  if (xList || xErr === 'busy') return;
+  xErr = 'busy';
+  try { const r = await fetch('expressions.json', { cache: 'no-cache' }); if (!r.ok) throw new Error('HTTP ' + r.status); xList = (await r.json()).items || []; xErr = ''; }
+  catch (e) { xErr = '표현 목록을 불러오지 못했어요'; }
+  if (view === 'home') render();
+}
+// A: 날짜마다 정해진 표현(365개를 7칸씩 건너뛰며 — 비슷한 표현이 연달아 나오지 않게)
+function xTalk() {
+  if (!xList || !xList.length) return null;
+  const d = xDay(xOff), n = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+  return { date: xDate(d), items: [xList[(n * 7) % xList.length]] };
+}
+// B: 표현이 있는 뉴스 기사(최신순)에서 xOff번째 전
+function xNews() {
+  if (!newsIdx) return null;
+  const arts = [...newsIdx].filter(a => a.expr && a.expr.length).sort((a, b) => b.date.localeCompare(a.date));
+  const a = arts[-xOff];
+  return a ? { date: a.date, art: a, items: a.expr, more: -xOff < arts.length - 1 } : { none: true, any: arts.length > 0 };
+}
+const xClean = s => String(s || '').replace(/^\s*[AB]\s*[:：]\s*/, '');
+function xMark(text, e) {
+  let h = esc(text);
+  String(e).replace(/[.?!]+$/, '').split(/~|\//).map(p => p.trim()).filter(p => p.length >= 2).forEach(p => {
+    const words = p.replace(/one's/gi, '\\w+').split(/\s+/).map(w => w.includes('\\w') ? w : reEsc(esc(w)));
+    h = h.replace(new RegExp('(^|[^\\w])(' + words.join('\\s+') + ')(?![\\w])', 'i'), (m, a, b) => a + '<mark>' + b + '</mark>');
+  });
+  return h;
+}
+function xLine(sp, en, ko, id, e) {
+  const show = xKo !== xHide.has(id);
+  return `<div class="xl" data-xko="${id}"><span class="xsp ${sp === 'B' ? 'b' : ''}">${sp}</span><div class="xt"><div class="xen">${xMark(en, e)}</div>${ko ? `<div class="xko"${show ? '' : ' hidden'}>${esc(ko)}</div>` : ''}</div><button class="pb" data-xsay="${esc(en)}">🔊</button></div>`;
+}
+function exprHtml() {
+  const seg = `<div class="xseg"><button class="${xTab === 'talk' ? 'on' : ''}" data-xtab="talk">🗣 회화</button><button class="${xTab === 'news' ? 'on' : ''}" data-xtab="news">📰 뉴스 속 표현</button></div>`;
+  const head = `<div class="xhead" id="xFold"><b>💬 오늘의 표현</b><span>${xFold ? '펼치기 ▾' : '접기 ▴'}</span></div>`;
+  if (xFold) return `<div class="xcard fold">${head}</div>`;
+  let data = null, body = '';
+  if (xTab === 'talk') { if (!xList) loadExpr(); data = xTalk(); if (!data) body = `<div class="xmsg">${xErr && xErr !== 'busy' ? esc(xErr) : '불러오는 중…'}</div>`; }
+  else {
+    if (!newsIdx) { loadNews(); body = `<div class="xmsg">${newsErr ? esc(newsErr) : '불러오는 중…'}</div>`; }
+    else { data = xNews(); if (data.none) { body = `<div class="xmsg">${data.any ? '더 이전 표현이 없어요' : '아직 뉴스 속 표현이 없어요.<br>news-data 저장소에 <b>OPENAI_API_KEY</b> 비밀값을 넣으면 매일 아침 기사와 함께 생겨요 (하루 1원 미만).'}</div>`; data = data.any ? data : null; } }
+  }
+  const today = xOff === 0;
+  const canNext = !today, canPrev = xTab === 'talk' ? xOff > -364 : !!(data && data.more);
+  const nav = `<div class="xnav"><button data-xnav="-1" ${canPrev ? '' : 'disabled'}>‹ 이전</button><span>${data && data.date ? esc(data.date.slice(5).replace('-', '/')) + (today ? ' · 오늘' : '') : ''}</span><button data-xnav="1" ${canNext ? '' : 'disabled'}>다음 ›</button></div>`;
+  if (data && data.items) body = data.items.map((x, j) => {
+    const lines = (x.d || []).map((l, i) => xLine(i % 2 ? 'B' : 'A', xClean(l[0]), l[1], j + '-' + i, x.e)).join('');
+    return `<div class="xone">
+      <div class="xe"><span>${esc(x.e)}</span><button class="pb" data-xsay="${esc(x.e.replace(/~/g, ' '))}">🔊</button></div>
+      <div class="xk">${esc(x.k)}</div>
+      ${x.src ? `<div class="xsrc"><small>📰 기사 원문</small>${xLine('📰', x.src.en, x.src.ko, j + '-s', x.m || x.e).replace('<span class="xsp ">📰</span>', '')}</div>` : ''}
+      <div class="xdl">${xTab === 'news' ? '<small>🗣 회화에서는 이렇게</small>' : ''}${lines}</div>
+      ${x.t ? `<div class="xtip">💡 ${esc(x.t)}</div>` : ''}
+      <div class="xbtns"><button class="btn gray" data-xplay="${j}">▶ 대화 듣기</button><button class="btn gray" data-xsave="${j}">📒 저장</button></div>
+    </div>`; }).join('<hr class="xhr">') + (data.art ? `<button class="xart" data-nopen="${esc(data.art.file)}">📰 ${esc(data.art.titleKo || data.art.title)} ›</button>` : '');
+  return `<div class="xcard">${head}${seg}${nav}${body}
+    <div class="xopt"><button class="${xKo ? 'on' : ''}" id="xKoAll">번역 ${xKo ? '보임' : '숨김'}</button><button class="${xAi ? 'on' : ''}" id="xAiBtn">${xAi ? '🎙 AI 음성' : '🔈 기기 음성(무료)'}</button><small>줄을 누르면 번역 보기/숨기기</small></div>
+  </div>`;
+}
+function xCur() { const d = xTab === 'talk' ? xTalk() : xNews(); return d && d.items ? d.items : []; }
+async function xSay(text) {
+  if (xAi && aiCfg().key) {
+    try { const url = await getAudio(text, {}); return await playAudio(url, rate, text.slice(0, 80)); }
+    catch { if (!ttsWarned) { ttsWarned = true; tip('AI 음성 실패 → 기기 음성으로 읽어요'); } }
+  }
+  return speak(text, rate);
+}
+async function xPlay(lines) {
+  stopAll(); await wait(60); const t = playToken;
+  for (const s of lines) { if (t !== playToken) return; await xSay(s); if (t !== playToken) return; await wait(450); }
+}
+function xClick(t, c) {
+  if (c('#xFold')) { xFold = !xFold; lsSet('dne_xfold', xFold ? '1' : '0'); render(); return true; }
+  if (c('[data-xtab]')) { xTab = c('[data-xtab]').dataset.xtab; lsSet('dne_xtab', xTab); xOff = 0; xHide.clear(); render(); return true; }
+  if (c('[data-xnav]')) { if (!c('[data-xnav]').disabled) { xOff = Math.min(0, xOff + +c('[data-xnav]').dataset.xnav); xHide.clear(); render(); } return true; }
+  if (c('[data-xsay]')) { const s = c('[data-xsay]').dataset.xsay; stopAll(); setTimeout(() => xSay(s), 60); return true; }
+  if (c('[data-xplay]')) { const x = xCur()[+c('[data-xplay]').dataset.xplay]; if (x) xPlay((x.d || []).map(l => xClean(l[0]))); return true; }
+  if (c('[data-xsave]')) {
+    const x = xCur()[+c('[data-xsave]').dataset.xsave]; if (!x) return true;
+    const w = x.e.replace(/~/g, '').replace(/[.?!]+$/, '').replace(/\s+/g, ' ').trim(), ex = x.src || (x.d && x.d[0] ? { en: xClean(x.d[0][0]), ko: x.d[0][1] } : null);
+    tip(addVocab(w, x.k, ex, '', { note: x.t || '', phrase: true }) ? '📒 단어장에 저장했어요: ' + w : '이미 단어장에 있어요');
+    return true;
+  }
+  if (t.id === 'xKoAll') { xKo = !xKo; lsSet('dne_xko', xKo ? '1' : '0'); xHide.clear(); render(); return true; }
+  if (t.id === 'xAiBtn') {
+    if (!xAi && !aiCfg().key) { tip('AI 음성은 ⚙ 설정에서 OpenAI 키를 넣어야 써요'); return true; }
+    xAi = !xAi; lsSet('dne_expr_ai', xAi ? '1' : '0');
+    if (xAi) tip('🎙 AI 음성: 문장당 약 3원, 한 번 만든 음성은 저장돼서 다시 들을 땐 무료예요');
+    render(); return true;
+  }
+  if (c('[data-xko]') && !c('button')) { const id = c('[data-xko]').dataset.xko; xHide.has(id) ? xHide.delete(id) : xHide.add(id); const k = c('[data-xko]').querySelector('.xko'); if (k) k.hidden = !k.hidden; return true; }
+  return false;
+}
+
 /* ---------- 단어장 ---------- */
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const vActive = () => vocab.filter(v => !v.del);
@@ -1735,6 +1867,7 @@ document.addEventListener('click', e => {
   const t = e.target, c = sel => t.closest(sel);
   unlockAudio();
   if (t.id === 'back') return go('home');
+  if (view === 'home' && c('.xcard') && xClick(t, c)) return;
   if (c('[data-htab]')) { homeTab = c('[data-htab]').dataset.htab; lsSet('dne_htab', homeTab); stopAll(); hMode = false; hSel = null; render(); return; }
   if (t.id === 'newsRe') { newsIdx = null; loadNews(true); render(); return; }
   if (c('[data-nopen]')) return openNews(c('[data-nopen]').dataset.nopen);

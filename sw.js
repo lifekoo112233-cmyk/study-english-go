@@ -1,7 +1,7 @@
 // 앱 화면(index.html 등)을 저장해 두었다가, 인터넷이 없을 때 대신 보여주는 서비스 워커.
 // 항상 인터넷에서 최신 파일을 먼저 받아오므로, 앱을 수정해서 올리면 바로 반영돼요.
-const CACHE = 'dne-shell-v2';
-const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'dne-shell-v3';
+const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'expressions.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
