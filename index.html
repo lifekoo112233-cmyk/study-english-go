@@ -268,7 +268,7 @@ async function newsGet(path, local) {
 async function loadNews(force) {
   if (newsBusy || (newsIdx && !force)) return;
   newsBusy = true; newsErr = '';
-  try { const j = await newsGet('index.json'); newsIdx = j.articles || []; newsUpd = j.updated || ''; }
+  try { const j = await newsGet('index.json'); newsIdx = j.articles || []; newsUpd = j.updated || ''; if (newsSrc === 'repo') newsGet('expr.json').then(x => { xArch = x.items || []; if (view === 'home') render(); }).catch(() => {}); }
   catch (e) { newsErr = navigator.onLine === false ? '오프라인이에요' : (e.message || '기사 목록을 불러오지 못했어요'); newsIdx = null; }
   newsBusy = false; if (view === 'home') render();
 }
@@ -1451,7 +1451,7 @@ $('#impFile').addEventListener('change', async e => {
 });
 
 /* ---------- 🗣 오늘의 표현 (A: 회화 목록 expressions.json · B: 오늘 뉴스 속 표현 news index의 expr) ---------- */
-let xList = null, xErr = '', xTab = lsGet('dne_xtab', 'talk'), xOff = 0, xKo = lsGet('dne_xko', '1') === '1', xHide = new Set(),
+let xArch = null, xList = null, xErr = '', xTab = lsGet('dne_xtab', 'talk'), xOff = 0, xKo = lsGet('dne_xko', '1') === '1', xHide = new Set(),
   xAi = lsGet('dne_expr_ai', '0') === '1', xFold = lsGet('dne_xfold', '0') === '1';
 const xDay = off => { const d = new Date(); d.setDate(d.getDate() + off); return d; };
 const xDate = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -1472,7 +1472,10 @@ function xTalk() {
 function xNewsList() {
   const mine = lessons.filter(l => !l.newsId && l.expr && l.expr.length).map(l => ({ date: l.date, items: l.expr, lesson: l, c: l.created || 0 }));
   const days = new Set(mine.map(x => x.date));
-  const cnn = (newsIdx || []).filter(a => a.expr && a.expr.length && !days.has(a.date)).map(a => ({ date: a.date, items: a.expr, art: a, c: 0 }));
+  // CNN 표현: 영구 보관함(expr.json) + 최근 목록(index) — 기사가 목록에서 빠져도 표현은 계속 보임
+  const seen = new Set(), src = [...(newsIdx || []), ...(xArch || [])].filter(a => a.expr && a.expr.length && !seen.has(a.id) && seen.add(a.id));
+  const live = new Set((newsIdx || []).map(a => a.id));
+  const cnn = src.filter(a => !days.has(a.date)).map(a => ({ date: a.date, items: a.expr, art: live.has(a.id) ? a : null, c: 0 }));
   return [...mine, ...cnn].sort((a, b) => b.date.localeCompare(a.date) || b.c - a.c);
 }
 function xNews() {
