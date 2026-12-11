@@ -1429,7 +1429,7 @@ function saveLesson() {
   if (!rows.length) return alert('영어 문장이 없습니다.');
   const title = add.title.trim() || (rows[0].en.split(/\s+/).slice(0, 6).join(' ') + '…');
   const l = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: add.date || today(), title, created: Date.now(), updated: Date.now(), sentences: rows, done: [] };
-  lessons.push(l); save();
+  lessons.push(l); save(); xGen(l, true);
   add = { title: '', date: today(), text: '', rows: null, enN: 0, koN: 0 };
   cur = l; setI = 0; go('study');
 }
@@ -1468,12 +1468,60 @@ function xTalk() {
   const d = xDay(xOff), n = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
   return { date: xDate(d), items: [xList[(n * 7) % xList.length]] };
 }
-// B: 표현이 있는 뉴스 기사(최신순)에서 xOff번째 전
+// B: 내가 올린 기사(내 학습)의 표현을 먼저, 그날 내 기사가 없으면 CNN 기사의 표현 — 날짜 최신순으로 xOff번째 전
+function xNewsList() {
+  const mine = lessons.filter(l => !l.newsId && l.expr && l.expr.length).map(l => ({ date: l.date, items: l.expr, lesson: l, c: l.created || 0 }));
+  const days = new Set(mine.map(x => x.date));
+  const cnn = (newsIdx || []).filter(a => a.expr && a.expr.length && !days.has(a.date)).map(a => ({ date: a.date, items: a.expr, art: a, c: 0 }));
+  return [...mine, ...cnn].sort((a, b) => b.date.localeCompare(a.date) || b.c - a.c);
+}
 function xNews() {
-  if (!newsIdx) return null;
-  const arts = [...newsIdx].filter(a => a.expr && a.expr.length).sort((a, b) => b.date.localeCompare(a.date));
-  const a = arts[-xOff];
-  return a ? { date: a.date, art: a, items: a.expr, more: -xOff < arts.length - 1 } : { none: true, any: arts.length > 0 };
+  xAuto();
+  const all = xNewsList(), a = all[-xOff];
+  return a ? Object.assign({ more: -xOff < all.length - 1 }, a) : { none: true, any: all.length > 0 };
+}
+// 내 기사 표현 뽑기 (앱의 OpenAI 키, 기사 1개 1원 미만) — 저장하면 학습에 같이 저장·동기화
+const SYS_EXPR = `You help a Korean adult learn everyday spoken English from a news article.
+From the numbered sentences, pick 1 or 2 expressions (phrasal verbs, idioms, set phrases, e.g. "it turns out", "reach out to", "take steps to")
+that people ALSO use often in casual conversation. Skip names, jargon and single basic words.
+Return JSON:
+{"expr":[{"e":"the expression in base form (English)","m":"ONLY the expression words exactly as they appear in the sentence (English)","k":"short natural Korean meaning","i":index of the sentence that contains the expression,
+"d":[{"en":"A: <English line>","ko":"<Korean>"},{"en":"B: <English line>","ko":"<Korean>"},{"en":"A: <English line>","ko":"<Korean>"}],
+"t":"one short Korean tip on nuance or usage, polite 해요체 ending in ~요"}]}
+Rules for "d": ONE connected everyday conversation between two friends (A says something, B answers, A reacts), NOT about the news, NOT three separate example sentences.
+Each line replies to the previous one. Use the expression naturally. Every "en" MUST be English; every "ko" is natural spoken Korean 반말 with no "A:"/"B:" prefix (avoid 그/그녀/그들).
+Example for "reach out to": [{"en":"A: I'm stuck on this tax form.","ko":"이 세금 서류 때문에 막혔어."},{"en":"B: Why don't you reach out to Mina? She's an accountant.","ko":"미나한테 연락해 보는 게 어때? 회계사잖아."},{"en":"A: Good idea. I'll text her tonight.","ko":"좋은 생각이야. 오늘 밤에 문자해 볼게."}]`;
+const xBusy = new Set(), xTried = new Set();
+function xParse(j, sents) {
+  const H = /[가-힣]/, out = [];
+  for (const x of ((j && j.expr) || []).slice(0, 2)) {
+    const m = String(x.m || '').trim(), e = String(x.e || '').trim(), has = (s, w) => !!w && s.en.toLowerCase().includes(w.toLowerCase());
+    let src = Number.isInteger(x.i) ? sents[x.i] : null;
+    if (!(src && has(src, m))) src = sents.find(s => has(s, m)) || sents.find(s => has(s, e.replace(/~/g, '').trim())) || null;
+    const d = (x.d || []).map(l => Array.isArray(l) ? { en: l[0], ko: l[1] } : l || {})
+      .filter(l => l.en && l.ko && !H.test(l.en) && H.test(l.ko)).map(l => [String(l.en).trim(), xClean(l.ko).trim()]);
+    if (e && d.length >= 2) out.push({ e, m, k: String(x.k || '').trim(), t: String(x.t || '').trim(), src: src ? { en: src.en, ko: src.ko || '' } : null, d: d.slice(0, 3) });
+  }
+  return out;
+}
+async function xGen(l, loud) {
+  if (!l || l.newsId || xBusy.has(l.id) || !aiCfg().key) return;
+  const sents = (l.sentences || []).filter(s => s && s.en);
+  if (sents.length < 2) return;
+  xBusy.add(l.id); xTried.add(l.id); if (view === 'home') render();
+  try {
+    let out = [];
+    for (let k = 0; k < 2 && !out.length; k++) out = xParse(await aiAsk(SYS_EXPR, sents.map((s, i) => i + '. ' + s.en).join('\n')), sents);
+    if (out.length) { l.expr = out; l.updated = Date.now(); save(); if (loud) tip('💬 「' + l.title.slice(0, 20) + '」에서 오늘의 표현을 뽑았어요'); }
+  } catch (e) { if (loud) tip('표현 뽑기 실패: ' + e.message); }
+  xBusy.delete(l.id); if (view === 'home') render();
+}
+// 최근(3일 안) 내 기사 중 표현이 없는 가장 최신 것을 자동으로 — 다른 기기에서 추가한 기사도 여기서 채워짐
+function xAuto() {
+  if (!aiCfg().key || xBusy.size) return;
+  const d0 = xDate(xDay(-2));
+  const l = lessons.filter(x => !x.newsId && !(x.expr && x.expr.length) && !xTried.has(x.id) && x.date >= d0).sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created)[0];
+  if (l) setTimeout(() => xGen(l), 0);
 }
 const xClean = s => String(s || '').replace(/^\s*[AB]\s*[:：]\s*/, '');
 function xMark(text, e) {
@@ -1489,14 +1537,15 @@ function xLine(sp, en, ko, id, e) {
   return `<div class="xl" data-xko="${id}"><span class="xsp ${sp === 'B' ? 'b' : ''}">${sp}</span><div class="xt"><div class="xen">${xMark(en, e)}</div>${ko ? `<div class="xko"${show ? '' : ' hidden'}>${esc(ko)}</div>` : ''}</div><button class="pb" data-xsay="${esc(en)}">🔊</button></div>`;
 }
 function exprHtml() {
-  const seg = `<div class="xseg"><button class="${xTab === 'talk' ? 'on' : ''}" data-xtab="talk">🗣 회화</button><button class="${xTab === 'news' ? 'on' : ''}" data-xtab="news">📰 뉴스 속 표현</button></div>`;
+  const seg = `<div class="xseg"><button class="${xTab === 'talk' ? 'on' : ''}" data-xtab="talk">🗣 회화</button><button class="${xTab === 'news' ? 'on' : ''}" data-xtab="news">📰 기사 속 표현</button></div>`;
   const head = `<div class="xhead" id="xFold"><b>💬 오늘의 표현</b><span>${xFold ? '펼치기 ▾' : '접기 ▴'}</span></div>`;
   if (xFold) return `<div class="xcard fold">${head}</div>`;
   let data = null, body = '';
   if (xTab === 'talk') { if (!xList) loadExpr(); data = xTalk(); if (!data) body = `<div class="xmsg">${xErr && xErr !== 'busy' ? esc(xErr) : '불러오는 중…'}</div>`; }
   else {
-    if (!newsIdx) { loadNews(); body = `<div class="xmsg">${newsErr ? esc(newsErr) : '불러오는 중…'}</div>`; }
-    else { data = xNews(); if (data.none) { body = `<div class="xmsg">${data.any ? '더 이전 표현이 없어요' : '아직 뉴스 속 표현이 없어요.<br>news-data 저장소에 <b>OPENAI_API_KEY</b> 비밀값을 넣으면 매일 아침 기사와 함께 생겨요 (하루 1원 미만).'}</div>`; data = data.any ? data : null; } }
+    if (!newsIdx && !newsBusy && !newsErr) loadNews();
+    data = xNews();
+    if (data.none) { body = `<div class="xmsg">${xBusy.size ? '내 기사에서 표현 뽑는 중…' : data.any ? '더 이전 표현이 없어요' : !newsIdx && !newsErr ? '불러오는 중…' : '아직 뉴스 속 표현이 없어요.<br>📚 내 학습에 기사를 추가하면 바로 생겨요' + (aiCfg().key ? '' : ' (⚙ 설정에 OpenAI 키 필요)') + '.'}</div>`; data = null; }
   }
   const today = xOff === 0;
   const canNext = !today, canPrev = xTab === 'talk' ? xOff > -364 : !!(data && data.more);
@@ -1510,7 +1559,7 @@ function exprHtml() {
       <div class="xdl">${xTab === 'news' ? '<small>🗣 회화에서는 이렇게</small>' : ''}${lines}</div>
       ${x.t ? `<div class="xtip">💡 ${esc(x.t)}</div>` : ''}
       <div class="xbtns"><button class="btn gray" data-xplay="${j}">▶ 대화 듣기</button><button class="btn gray" data-xsave="${j}">📒 저장</button></div>
-    </div>`; }).join('<hr class="xhr">') + (data.art ? `<button class="xart" data-nopen="${esc(data.art.file)}">📰 ${esc(data.art.titleKo || data.art.title)} ›</button>` : '');
+    </div>`; }).join('<hr class="xhr">') + (data.lesson ? `<button class="xart" data-open="${esc(data.lesson.id)}">📚 내 기사 · ${esc(data.lesson.title)} ›</button>` : data.art ? `<button class="xart" data-nopen="${esc(data.art.file)}">📰 CNN · ${esc(data.art.titleKo || data.art.title)} ›</button>` : '') + (xTab === 'news' && xOff === 0 && xBusy.size ? '<div class="xmsg" style="padding:8px 0 0">💬 새 기사에서 표현 뽑는 중…</div>' : '');
   return `<div class="xcard">${head}${seg}${nav}${body}
     <div class="xopt"><button class="${xKo ? 'on' : ''}" id="xKoAll">번역 ${xKo ? '보임' : '숨김'}</button><button class="${xAi ? 'on' : ''}" id="xAiBtn">${xAi ? '🎙 AI 음성' : '🔈 기기 음성(무료)'}</button><small>줄을 누르면 번역 보기/숨기기</small></div>
   </div>`;
