@@ -1343,22 +1343,29 @@ async function wordTap(w, idx) {
 }
 
 /* ---------- 문장 문법 해석 (AI) ---------- */
-const SYS_GRAMMAR = '너는 한국인 학습자를 위한 영어 문법 선생님이다. 영어 문장 하나가 주어진다. 쉬운 한국어로 자세히 분석한다. JSON만 출력: {"ko":"전체의 자연스러운 한국어 해석","structure":"문장 전체 구조를 한 줄로 요약(예: 주절 + that절, 관계절, 분사구문 등)","parts":[{"en":"문장 조각(원문 그대로, 앞에서부터 순서대로 빠짐없이)","role":"문장 성분/문법 역할(주어, 동사, 목적어, 관계대명사절, 과거분사 수식, to부정사 목적 등)","note":"그 조각의 뜻과 문법 설명 1~2문장"}],"points":[{"title":"핵심 문법 포인트 이름","note":"쉬운 설명(필요하면 짧은 예시) 1~2문장"}],"skeleton":{"en":"수식어를 모두 뺀 핵심 뼈대 문장","ko":"그 해석"}} parts는 3~8개, points는 1~4개.';
+const SYS_GRAMMAR = '너는 영어를 처음 배우는 한국인에게 1:1로 설명해 주는 친절한 영어 선생님이다. 영어 문장 하나가 주어진다. 어려운 문법 용어는 꼭 필요할 때만 쓰고, 쓰면 바로 쉬운 한국어 풀이를 괄호로 붙인다(예: 현재완료=지금까지 이어지는 결과). 말투는 "~예요/~해요". JSON만 출력: {"ko":"전체의 자연스러운 한국어 해석","structure":"문장 전체 구조를 쉬운 말로 한 줄 요약","parts":[{"en":"문장 조각(원문 그대로, 앞에서부터 순서대로 빠짐없이)","ko":"그 조각의 한국어 뜻(짧게)","role":"쉬운 말로 된 역할(예: 주어, 동사, 목적어, 장소 표현, ~하기 위해)","note":"의미와 문법을 풀어서 1~2문장. 시제·동사 형태(불규칙 동사의 과거/과거분사 포함)·품사가 헷갈릴 만하면 꼭 설명"}],"refs":[{"w":"it, they, this, its 같은 대명사/지시어 또는 생략된 말","note":"그것이 가리키는 대상 (예: it = SIA)"}],"idioms":[{"en":"관용표현·구동사·덩어리로 외울 표현(원형으로)","ko":"뜻","note":"왜 그런 뜻이 되는지 1문장","ex":"짧은 비슷한 예문 1개 + 한국어 뜻"}],"points":[{"title":"핵심 문법 포인트 이름","note":"쉬운 설명 1~2문장(짧은 예시 가능)"}],"formula":"구조를 + 로 이어 한 줄로 정리(예: it is + playing + a little bit of + catch-up)","skeleton":{"en":"수식어를 모두 뺀 핵심 뼈대 문장","ko":"그 해석"},"tip":"원문이 문법적으로 어색하거나, 같은 말을 더 자연스럽게 쓰는 방법이 있을 때만 1~2문장. 없으면 빈 문자열"} parts는 3~8개, refs·idioms는 해당 없으면 빈 배열, points는 1~3개.';
 const aiGrammar = en => aiAsk(SYS_GRAMMAR, JSON.stringify({ sentence: en }));
 let grIdx = -1;
 function grammarSheet(s, body) {
   return `<div class="sh-top"><b>${esc(s.en)}</b><button class="sh-x" data-pclose="1">✕</button></div><div class="gr">${body}</div>`;
 }
 function grammarBody(g) {
-  const parts = (g.parts || []).map(p => `<div class="gp"><b>${esc(p.en)}</b><i>${esc(p.role)}</i><br>${esc(p.note)}</div>`).join('');
+  const parts = (g.parts || []).map(p => `<div class="gp"><b>${esc(p.en)}</b>${p.ko ? ' → ' + esc(p.ko) : ''}<i>${esc(p.role)}</i><br>${esc(p.note)}</div>`).join('');
   const pts = (g.points || []).map((p, n) => `<div class="gp"><b>${'①②③④'[n] || '•'} ${esc(p.title)}</b><br>${esc(p.note)}</div>`).join('');
+  const refs = (g.refs || []).map(r => `<div class="gp"><b>${esc(r.w)}</b><br>${esc(r.note)}</div>`).join('');
+  const ids = (g.idioms || []).map(r => `<div class="gp"><b>${esc(r.en)}</b> → ${esc(r.ko)}<br>${esc(r.note)}${r.ex ? `<br><span style="color:#666">예) ${esc(r.ex)}</span>` : ''}</div>`).join('');
   const sk = g.skeleton || {};
-  return `<h4>1. 전체 해석</h4><div class="sh-ko" style="font-size:16px;margin-top:0">${esc(g.ko)}</div>
-    <h4>2. 문장 구조</h4><div class="gp">${esc(g.structure)}</div>
-    <h4>3. 구성 요소 분석</h4>${parts}
-    <h4>4. 문법 포인트</h4>${pts}
-    <h4>5. 문장 핵심 뼈대</h4><div class="gp"><b>${esc(sk.en)}</b><br>${esc(sk.ko)}</div>
-    <button class="btn gray full" data-grre="1" style="margin-top:8px">🔄 다시 분석</button>`;
+  let n = 0; const h = t => `<h4>${++n}. ${t}</h4>`;
+  return h('전체 해석') + `<div class="sh-ko" style="font-size:16px;margin-top:0">${esc(g.ko)}</div>` +
+    h('문장 구조') + `<div class="gp">${esc(g.structure)}</div>` +
+    (g.formula ? `<div class="gp" style="background:#fff3ee"><b>${esc(g.formula)}</b></div>` : '') +
+    h('조각별로 읽기') + parts +
+    (refs ? h('이게 뭘 가리켜요?') + refs : '') +
+    (ids ? h('덩어리로 외울 표현') + ids : '') +
+    (pts ? h('문법 포인트') + pts : '') +
+    (sk.en ? h('핵심 뼈대') + `<div class="gp"><b>${esc(sk.en)}</b><br>${esc(sk.ko)}</div>` : '') +
+    (g.tip ? h('참고') + `<div class="gp">${esc(g.tip)}</div>` : '') +
+    `<button class="btn gray full" data-grre="1" style="margin-top:8px">🔄 다시 분석</button>`;
 }
 async function grammarOpen(i, force) {
   const s = curSet()[i]; grIdx = i;
