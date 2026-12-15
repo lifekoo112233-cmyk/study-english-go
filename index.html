@@ -182,6 +182,36 @@ select.t{width:100%;border:1px solid #ddd;border-radius:10px;padding:11px;font-s
 .xopt button.on{border-color:#222;color:#222;font-weight:700}
 .xopt small{font-size:11px;color:var(--sub)}
 .xmsg{font-size:13px;color:var(--sub);text-align:center;padding:16px 6px;line-height:1.6}
+
+#printRoot{position:absolute;left:-10000px;top:0;width:277mm;background:#fff;color:#111;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#printRoot .pg{width:277mm;height:190mm;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;break-after:page;page-break-after:always;background:#fff}
+#printRoot .pg:last-child{break-after:auto;page-break-after:auto}
+#printRoot .ph{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5pt solid #111;padding-bottom:1.5mm;margin-bottom:3mm;font-size:9pt;color:#555}
+#printRoot .ph b{font-size:11pt;color:#111}
+#printRoot .pb2{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+#printRoot .pl{min-height:0;overflow:hidden;padding-right:1mm}
+#printRoot .ps{display:flex;gap:2mm;margin-bottom:3.2mm;break-inside:avoid}
+#printRoot .pn{flex:none;width:5mm;height:5mm;border-radius:50%;background:#111;color:#fff;font-size:8pt;text-align:center;line-height:5mm;margin-top:3.2mm}
+#printRoot .pe{font-size:12.5pt;font-weight:600;line-height:1.85;word-break:keep-all}
+#printRoot .pko{font-size:9.5pt;color:#555;line-height:1.5;margin-top:.6mm}
+#printRoot ruby{ruby-position:over;background:#fff0c2;border-radius:1mm;padding:0 .4mm}
+#printRoot rt{font-size:7pt;font-weight:700;color:#c2410c;line-height:1.1}
+#printRoot .pr{min-height:0;display:flex;flex-direction:column;gap:4mm}
+#printRoot .pwd{flex:0 0 var(--wh,50%);min-height:0;border:.6pt solid #999;border-radius:1.5mm;padding:2mm 3mm;display:flex;flex-direction:column;overflow:hidden}
+#printRoot .pwh,#printRoot .pmh{font-size:8pt;font-weight:700;color:#c2410c;margin-bottom:1mm;flex:none}
+#printRoot .pwl{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:min-content;align-content:start;column-gap:4mm;font-size:var(--fs,10pt);line-height:1.4}
+#printRoot .pwi{padding:.6mm 0;border-bottom:.4pt solid #ddd;break-inside:avoid}
+#printRoot .pwi b{font-weight:700}
+#printRoot .pwi i{font-style:normal;font-size:.75em;color:#c2410c;margin:0 1mm}
+#printRoot .pwi small{color:#999;font-size:.75em;margin-left:1mm}
+#printRoot .pwi em{display:block;font-style:normal;font-size:.8em;color:#666}
+#printRoot .pmemo{flex:1;min-height:0;border:.6pt dashed #999;border-radius:1.5mm;padding:2mm 3mm}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+  body>*:not(#printRoot){display:none!important}
+  #printRoot{position:static;left:auto;width:auto}
+}
 </style>
 </head>
 <body>
@@ -1188,7 +1218,7 @@ function mineList(idx) {
   return [...seen.values()].sort((a, b) => (a.si < 0 ? 1e9 : a.si) - (b.si < 0 ? 1e9 : b.si));
 }
 function mineBtnsHtml(cnt) {
-  return `<div class="mine-row"><button id="mineBtn" class="${showMine ? 'on' : ''}">📒 내 단어 ${showMine ? '표시 ON' : '표시'}</button><button id="mineList">📋 이 학습 단어 <span id="mineCnt">${cnt}</span>개</button></div>`;
+  return `<div class="mine-row"><button id="mineBtn" class="${showMine ? 'on' : ''}">📒 내 단어 ${showMine ? '표시 ON' : '표시'}</button><button id="mineList">📋 이 학습 단어 <span id="mineCnt">${cnt}</span>개</button><button id="printBtn" style="flex:0 0 auto;padding:10px 12px">🖨 인쇄</button></div>`;
 }
 function paintMine() {
   if (view !== 'study' || !cur) return;
@@ -1213,6 +1243,71 @@ function mineJump(si) {
   const row = document.querySelectorAll('.s')[si]; if (!row) return;
   row.scrollIntoView({ block: 'center', behavior: 'smooth' });
   row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600);
+}
+
+/* ---------- 인쇄 (가로 A4: 왼쪽 원문 / 오른쪽 위 단어·숙어 / 오른쪽 아래 메모) ---------- */
+function printGlossHtml(t, groups) {
+  const gs = new Map(); (groups || []).forEach(g => gs.set(g.a, g));
+  let n = 0, out = '', buf = null;
+  t.split(/(\s+)/).forEach(p => {
+    if (!p.trim()) { if (buf) buf.t += p; else out += esc(p); return; }
+    const i = n++, g = gs.get(i);
+    if (g && !buf) buf = { t: '', g };
+    if (buf) { buf.t += esc(p); if (i === buf.g.b) { out += `<ruby>${buf.t}<rt>${esc(gloss(buf.g.v.ko))}</rt></ruby>`; buf = null; } }
+    else out += esc(p);
+  });
+  if (buf) out += buf.t;
+  return out;
+}
+function printWordHtml(e) {
+  const v = e.v, note = String(v.note || '').trim();
+  return `<div class="pwi"><b>${esc(v.w)}</b>${/\s/.test(v.k) ? '<i>숙어</i>' : ' '}${esc(v.ko)}${e.si >= 0 ? `<small>${e.si + 1}번</small>` : ''}${note ? `<em>${esc(note.length > 70 ? note.slice(0, 70) + '…' : note)}</em>` : ''}</div>`;
+}
+function printBuild(root) {
+  const ss = curSet(), idx = mineIndex(), list = mineList(idx);
+  const items = ss.map((s, i) => ({
+    left: `<div class="ps"><span class="pn">${i + 1}</span><div><div class="pe">${printGlossHtml(s.en, matchSentence(s.en, idx))}</div>${s.ko ? `<div class="pko">${esc(s.ko)}</div>` : ''}</div></div>`,
+    words: list.filter(e => e.si === i).map(printWordHtml)
+  }));
+  list.filter(e => e.si < 0 || e.si >= ss.length).forEach(e => items.push({ left: '', words: [printWordHtml(e)] }));
+  const pages = [];
+  const newPage = () => {
+    const pg = document.createElement('section'); pg.className = 'pg';
+    pg.innerHTML = `<div class="ph"><b>${esc(cur.title)}${cur.titleKo ? ' · ' + esc(cur.titleKo) : ''}</b><span>${esc(cur.date)} · Daily News English</span></div>
+      <div class="pb2"><div class="pl"></div><div class="pr"><div class="pwd"><div class="pwh">단어 · 숙어</div><div class="pwl"></div></div><div class="pmemo"><div class="pmh">MEMO</div></div></div></div>`;
+    root.appendChild(pg); pages.push(pg); return pg;
+  };
+  const fits = pg => {
+    const L = pg.querySelector('.pl'), W = pg.querySelector('.pwl'), D = pg.querySelector('.pwd');
+    if (L.scrollHeight > L.clientHeight + 1) return false;
+    for (const wh of ['50%', '58%', '66%']) for (const fs of ['10pt', '9pt', '8.5pt', '8pt']) {
+      D.style.setProperty('--wh', wh); W.style.setProperty('--fs', fs);
+      if (W.scrollHeight <= W.clientHeight + 1) return true;
+    }
+    return false;
+  };
+  const el = h => { const d = document.createElement('div'); d.innerHTML = h; return d.firstChild; };
+  const put = (pg, it) => { const added = []; if (it.left) { const e = el(it.left); pg.querySelector('.pl').appendChild(e); added.push(e); } it.words.forEach(h => { const e = el(h); pg.querySelector('.pwl').appendChild(e); added.push(e); }); return added; };
+  let pg = newPage(), has = false;
+  items.forEach(it => {
+    const added = put(pg, it);
+    if (!fits(pg) && has) {
+      added.forEach(e => e.remove());
+      fits(pg);
+      pg = newPage(); put(pg, it); fits(pg);
+    }
+    has = true;
+  });
+  pages.forEach((p, i) => { const sp = p.querySelector('.ph span'); sp.textContent += ' · ' + (i + 1) + ' / ' + pages.length; });
+}
+function printLesson() {
+  if (!cur || !curSet().length) { tip('인쇄할 문장이 없어요.'); return; }
+  const old = document.getElementById('printRoot'); if (old) old.remove();
+  const root = document.createElement('div'); root.id = 'printRoot'; document.body.appendChild(root);
+  printBuild(root);
+  const done = () => { root.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 80);
 }
 
 function renderStudy() {
@@ -2106,6 +2201,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (t.id === 'mineBtn') { showMine = !showMine; lsSet('dne_mine', showMine ? '1' : '0'); paintMine(); t.className = showMine ? 'on' : ''; t.textContent = '📒 내 단어 ' + (showMine ? '표시 ON' : '표시'); return; }
+  if (c('#printBtn')) return printLesson();
   if (c('#mineList')) return openMineSheet();
   if (c('[data-mdel]')) {
     const v = vocab.find(x => x.k === c('[data-mdel]').dataset.mdel);
