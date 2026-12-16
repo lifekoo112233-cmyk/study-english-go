@@ -183,23 +183,24 @@ select.t{width:100%;border:1px solid #ddd;border-radius:10px;padding:11px;font-s
 .xopt small{font-size:11px;color:var(--sub)}
 .xmsg{font-size:13px;color:var(--sub);text-align:center;padding:16px 6px;line-height:1.6}
 
-#printRoot{position:absolute;left:-10000px;top:0;width:277mm;background:#fff;color:#111;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-#printRoot .pg{width:277mm;height:190mm;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;break-after:page;page-break-after:always;background:#fff}
+#printRoot{position:absolute;left:-10000px;top:0;width:190mm;background:#fff;color:#111;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#printRoot .pg{width:190mm;height:275mm;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;break-after:page;page-break-after:always;background:#fff}
 #printRoot .pg:last-child{break-after:auto;page-break-after:auto}
 #printRoot .ph{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5pt solid #111;padding-bottom:1.5mm;margin-bottom:3mm;font-size:9pt;color:#555}
 #printRoot .ph b{font-size:11pt;color:#111}
-#printRoot .pb2{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+#printRoot .pb2{flex:1;min-height:0;display:grid;grid-template-columns:1.3fr 1fr;gap:5mm}
 #printRoot .pl{min-height:0;overflow:hidden;padding-right:1mm}
 #printRoot .ps{display:flex;gap:2mm;margin-bottom:3.2mm;break-inside:avoid}
 #printRoot .pn{flex:none;width:5mm;height:5mm;border-radius:50%;background:#111;color:#fff;font-size:8pt;text-align:center;line-height:5mm;margin-top:3.2mm}
-#printRoot .pe{font-size:12.5pt;font-weight:600;line-height:1.85;word-break:keep-all}
-#printRoot .pko{font-size:9.5pt;color:#555;line-height:1.5;margin-top:.6mm}
+#printRoot .pl{font-size:var(--lf,12pt)}
+#printRoot .pe{font-size:1em;font-weight:600;line-height:1.85;word-break:keep-all}
+#printRoot .pko{font-size:.76em;color:#555;line-height:1.5;margin-top:.6mm}
 #printRoot ruby{ruby-position:over;background:#fff0c2;border-radius:1mm;padding:0 .4mm}
-#printRoot rt{font-size:7pt;font-weight:700;color:#c2410c;line-height:1.1}
+#printRoot rt{font-size:.56em;font-weight:700;color:#c2410c;line-height:1.1}
 #printRoot .pr{min-height:0;display:flex;flex-direction:column;gap:4mm}
 #printRoot .pwd{flex:0 0 var(--wh,50%);min-height:0;border:.6pt solid #999;border-radius:1.5mm;padding:2mm 3mm;display:flex;flex-direction:column;overflow:hidden}
 #printRoot .pwh,#printRoot .pmh{font-size:8pt;font-weight:700;color:#c2410c;margin-bottom:1mm;flex:none}
-#printRoot .pwl{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:min-content;align-content:start;column-gap:4mm;font-size:var(--fs,10pt);line-height:1.4}
+#printRoot .pwl{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(var(--wc,1),1fr);grid-auto-rows:min-content;align-content:start;column-gap:4mm;font-size:var(--fs,10pt);line-height:1.4}
 #printRoot .pwi{padding:.6mm 0;border-bottom:.4pt solid #ddd;break-inside:avoid}
 #printRoot .pwi b{font-weight:700}
 #printRoot .pwi i{font-style:normal;font-size:.75em;color:#c2410c;margin:0 1mm}
@@ -207,7 +208,7 @@ select.t{width:100%;border:1px solid #ddd;border-radius:10px;padding:11px;font-s
 #printRoot .pwi em{display:block;font-style:normal;font-size:.8em;color:#666}
 #printRoot .pmemo{flex:1;min-height:0;border:.6pt dashed #999;border-radius:1.5mm;padding:2mm 3mm}
 @media print{
-  @page{size:A4 landscape;margin:10mm}
+  @page{size:A4 portrait;margin:10mm}
   html,body{height:auto!important;overflow:visible!important;background:#fff!important}
   body>*:not(#printRoot){display:none!important}
   #printRoot{position:static;left:auto;width:auto}
@@ -1245,7 +1246,7 @@ function mineJump(si) {
   row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600);
 }
 
-/* ---------- 인쇄 (가로 A4: 왼쪽 원문 / 오른쪽 위 단어·숙어 / 오른쪽 아래 메모) ---------- */
+/* ---------- 인쇄 (세로 A4: 왼쪽 원문 / 오른쪽 위 단어·숙어 / 오른쪽 아래 메모) ---------- */
 function printGlossHtml(t, groups) {
   const gs = new Map(); (groups || []).forEach(g => gs.set(g.a, g));
   let n = 0, out = '', buf = null;
@@ -1279,10 +1280,14 @@ function printBuild(root) {
   };
   const fits = pg => {
     const L = pg.querySelector('.pl'), W = pg.querySelector('.pwl'), D = pg.querySelector('.pwd');
-    if (L.scrollHeight > L.clientHeight + 1) return false;
-    for (const wh of ['50%', '58%', '66%']) for (const fs of ['10pt', '9pt', '8.5pt', '8pt']) {
-      D.style.setProperty('--wh', wh); W.style.setProperty('--fs', fs);
-      if (W.scrollHeight <= W.clientHeight + 1) return true;
+    for (const lf of ['12pt', '11pt', '10pt', '9pt']) {
+      L.style.setProperty('--lf', lf);
+      if (L.scrollHeight > L.clientHeight + 1) continue;
+      for (const wc of [1, 2]) for (const wh of ['45%', '55%', '65%']) for (const fs of ['10pt', '9pt', '8.5pt', '8pt']) {
+        D.style.setProperty('--wh', wh); W.style.setProperty('--wc', wc); W.style.setProperty('--fs', fs);
+        if (W.scrollHeight <= W.clientHeight + 1) return true;
+      }
+      return false;
     }
     return false;
   };
