@@ -398,16 +398,16 @@ function pickVoice() {
 }
 function voiceLabel() {
   if (voiceCfg.ai) {
-    if (!aiCfg().key) return '⚠ AI 음성은 ⚙ 설정에 OpenAI 키가 있어야 해요. 지금은 기기 음성으로 읽어요.';
-    const st = k => (TTS_STYLES.find(x => x[0] === k) || [])[1] || '';
-    const vn = v => v === 'cedar' ? '남성' : '여성';
+    if (!hasTtsKey()) return '⚠ AI 음성은 ⚙ 설정에 구글 음성 키가 있어야 해요. 지금은 기기 음성으로 읽어요.';
     if (view === 'study' && cur) {
-      const lv = lessonVoice(cur);
-      if (lv.fixed && (lv.voice !== ttsVoice() || lv.style !== ttsCfg.style))
-        return `🎙 이 학습은 <b>${vn(lv.voice)}(${lv.voice}) · ${st(lv.style)}</b>로 만들어 둬서 그대로 들려줘요 (무료).<br><button class="sp" id="lvSwitch" style="margin-top:6px;padding:6px 10px;font-size:12px">지금 고른 ${vn(ttsVoice())}(${ttsVoice()})로 바꾸기 — ${(() => { const v = ttsVoice(), miss = cur.sentences.filter(x => x.en && !haveAny(audioKey(x.en, v, ttsCfg.style))); return miss.length ? '없는 ' + miss.length + '문장 새로 만들어요 (약 ' + Math.ceil(miss.reduce((n, x) => n + x.en.length, 0) * WON_PER_CHAR) + '원)' : '이미 만들어 둔 음성이 있어서 무료'; })()}</button>`;
-      if (lv.fixed) { const miss = cur.sentences.filter(x => !hasAudio(x, cur)).length; return `🎙 이 학습: ${vn(lv.voice)}(${lv.voice}) · ${st(lv.style)} 말투 — ${miss ? '없는 ' + miss + '문장은 들을 때 이 목소리로 만들어요' : '만들어 둔 음성으로 재생해요 (무료)'}`; }
+      const lv = lessonVoice(cur), nv = ttsVoice(), ns = ttsStyle();
+      if (lv.fixed && (lv.voice !== nv || lv.style !== ns)) {
+        const miss = cur.sentences.filter(x => x.en && !haveAny(audioKey(x.en, nv, ns)));
+        return `🎙 이 학습은 <b>${vSay(lv.voice)}${stSay(lv.style)}</b>로 만들어 둬서 그대로 들려줘요 (무료).<br><button class="sp" id="lvSwitch" style="margin-top:6px;padding:6px 10px;font-size:12px">지금 고른 ${vSay(nv)}로 바꾸기 — ${miss.length ? '없는 ' + miss.length + '문장 새로 만들어요 (' + wonTxt(wonOf(miss.reduce((n, x) => n + x.en.length, 0), nv)) + ')' : '이미 만들어 둔 음성이 있어서 무료'}</button>`;
+      }
+      if (lv.fixed) { const miss = cur.sentences.filter(x => !hasAudio(x, cur)).length; return `🎙 이 학습: ${vSay(lv.voice)}${stSay(lv.style)} — ${miss ? '없는 ' + miss + '문장은 들을 때 이 목소리로 만들어요' : '만들어 둔 음성으로 재생해요 (무료)'}`; }
     }
-    return `🤖 AI 음성: ${ttsVoice()} (${vn(ttsVoice())}) · ${st(ttsCfg.style)} 말투 — 새 학습은 이 목소리로 만들어요 (기사 1개 ≈ 30원)`;
+    return `🤖 AI 음성: ${vSay(ttsVoice())}${stSay(ttsStyle())} — 새 학습은 이 목소리로 만들어요 (${isG(ttsVoice()) ? '구글 월 무료 한도 안' : '기사 1개 ≈ 30원'})`;
   }
   if (!('speechSynthesis' in window)) return '이 브라우저는 음성 재생을 지원하지 않아요.';
   const v = pickVoice();
@@ -420,13 +420,13 @@ function voiceRowHtml() {
       ${b('vmode', 'ai', ai, '🤖 AI 음성')}${b('vmode', 'dev', !ai, '📱 기기 음성')}</div></div>
     ${ai ? '' : `<div class="opt"><label>억양</label><div class="chips">${b('vacc', 'us', voiceCfg.acc === 'us', '🇺🇸 미국식') + b('vacc', 'gb', voiceCfg.acc === 'gb', '🇬🇧 영국식')}</div></div>`}
     <div class="opt"><label>목소리</label><div class="chips">
-      ${b('vsex', 'f', voiceCfg.sex === 'f', ai ? '여성 (marin)' : '여성')}${b('vsex', 'm', voiceCfg.sex === 'm', ai ? '남성 (cedar)' : '남성')}
-      ${ai && aiCfg().key ? '<button class="sp wide" id="ttsPre">🎙 이 학습 음성 미리 만들기</button>' : ''}
+      ${b('vsex', 'f', voiceCfg.sex === 'f', ai ? '여성 (' + (gCfg().key ? gCfg().f.slice(2) : 'marin') + ')' : '여성')}${b('vsex', 'm', voiceCfg.sex === 'm', ai ? '남성 (' + (gCfg().key ? gCfg().m.slice(2) : 'cedar') + ')' : '남성')}
+      ${ai && hasTtsKey() ? '<button class="sp wide" id="ttsPre">🎙 이 학습 음성 미리 만들기</button>' : ''}
       <div class="vname" id="vname">${voiceLabel()}</div></div></div>`;
 }
 const voiceOptsHtml = () => '<option value="">자동 (미국식/영국식·여성/남성 설정 따름)</option>' + voices.slice().sort((a, b) => vLang(a).localeCompare(vLang(b)) || a.name.localeCompare(b.name))
     .map(v => `<option value="${esc(v.name)}" ${v.name === voiceCfg.name ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('');
-/* ---------- AI 음성 (OpenAI TTS) ---------- */
+/* ---------- AI 음성 (구글 Chirp 3 HD, 구글 키가 없으면 OpenAI TTS) ---------- */
 // 문장마다 mp3를 한 번만 만들어 이 기기(IndexedDB)와 GitHub 저장소 audio/ 폴더에 저장하고, 다음부터는 저장된 파일을 재생한다.
 const TTS_MODEL = 'gpt-4o-mini-tts';
 const TTS_VOICES = [['marin', '여성 · 추천'], ['cedar', '남성 · 추천']];
@@ -437,8 +437,26 @@ const TTS_STYLES = [
   ['plain', '지시 없음', '']];
 const ttsCfg = Object.assign({ style: 'news' }, load('dne_tts', {}));
 const saveTtsCfg = () => lsSet('dne_tts', JSON.stringify(ttsCfg));
-const ttsVoice = () => voiceCfg.sex === 'm' ? 'cedar' : 'marin';
-const ttsOn = () => !!(voiceCfg.ai && aiCfg().key);
+// 구글 음성: 목소리 이름은 'g-'를 붙여 저장(audio/g-Aoede/…). 말투 지정은 없어서 style은 항상 'g'
+const G_VOICES = [['g-Aoede', 'f'], ['g-Kore', 'f'], ['g-Leda', 'f'], ['g-Charon', 'm'], ['g-Orus', 'm'], ['g-Puck', 'm']];
+const gCfg = () => Object.assign({ key: '', f: 'g-Aoede', m: 'g-Charon' }, load('dne_gtts', {})); // 키는 이 기기에만 저장(동기화·저장소에 넣지 않음)
+const saveGCfg = o => lsSet('dne_gtts', JSON.stringify(Object.assign(gCfg(), o)));
+const isG = v => /^g-/.test(v || '');
+const OAI_TTS_END = Date.parse('2027-01-06T00:00:00+09:00'); // OpenAI 읽기 음성 종료일
+const oaiTts = () => !!aiCfg().key && Date.now() < OAI_TTS_END;
+const canMake = v => isG(v) ? !!gCfg().key : oaiTts(); // 이 목소리로 새 음성을 만들 수 있나
+const ttsVoice = () => { const g = gCfg(), m = voiceCfg.sex === 'm'; return g.key ? (m ? g.m : g.f) : m ? 'cedar' : 'marin'; };
+const ttsStyle = () => gCfg().key ? 'g' : ttsCfg.style;
+const hasTtsKey = () => !!(gCfg().key || aiCfg().key);
+const ttsOn = () => !!(voiceCfg.ai && hasTtsKey());
+const vMale = v => v === 'cedar' || G_VOICES.some(x => x[0] === v && x[1] === 'm');
+const vSay = v => (vMale(v) ? '남성' : '여성') + '(' + (isG(v) ? '구글 ' + v.slice(2) : v) + ')';
+const stSay = k => k === 'g' ? '' : ' · ' + ((TTS_STYLES.find(x => x[0] === k) || [])[1] || '') + ' 말투';
+const wonOf = (chars, v) => isG(v) ? 0 : chars * WON_PER_CHAR;
+const wonTxt = n => n > 0 ? '약 ' + Math.ceil(n).toLocaleString() + '원' : '무료 한도 안';
+// 구글은 월 100만 자까지 무료, 넘으면 자동 청구 → 이 기기에서 한 달 30만 자를 넘으면 새로 만들지 않는다
+const G_LIMIT = 300000, gMonth = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1); };
+const gUsed = () => { const u = load('dne_gused', {}); return u.m === gMonth() ? u.n || 0 : 0; };
 const WON_PER_CHAR = 0.015 * 1450 / 1000; // 영어 1,000글자 ≈ 1분 ≈ $0.015
 let cmpText = '', ttsWarned = false;
 
@@ -472,8 +490,26 @@ const canOpus = (() => { try { return !!new Audio().canPlayType('audio/ogg; code
 const fmtPref = () => (voiceCfg.fmt === 'mp3' || !canOpus) ? 'mp3' : 'opus';
 const extOf = blob => /ogg|opus/.test(blob.type || '') ? 'opus' : 'mp3';
 const typeOf = ext => ext === 'opus' ? OPUS_TYPE : 'audio/mpeg';
+async function gGenerate(text, voice, fmt) {
+  const key = gCfg().key; if (!key) throw new Error('⚙ 설정에 구글 음성 키를 먼저 넣어 주세요.');
+  if (gUsed() + text.length > G_LIMIT) throw new Error('이번 달 구글 음성을 많이 만들어서 요금이 나오지 않게 멈췄어요.');
+  let r;
+  try {
+    r = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
+      body: JSON.stringify({ input: { text }, voice: { languageCode: 'en-US', name: 'en-US-Chirp3-HD-' + voice.slice(2) }, audioConfig: { audioEncoding: fmt === 'opus' ? 'OGG_OPUS' : 'MP3' } }) });
+  } catch { throw new Error('구글 음성에 연결하지 못했어요. 인터넷을 확인하세요.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.audioContent) {
+    const m = (j.error && j.error.message) || '';
+    throw new Error(/API key not valid/i.test(m) ? '구글 음성 키가 올바르지 않아요.' : r.status === 403 ? '이 구글 키로는 음성을 쓸 수 없어요. 키의 제한 설정을 확인하세요.' : r.status === 429 ? '구글 음성 요청이 너무 많아요. 잠시 뒤 다시 해 주세요.' : '구글 음성 오류 (' + r.status + ') ' + m.slice(0, 80));
+  }
+  lsSet('dne_gused', JSON.stringify({ m: gMonth(), n: gUsed() + text.length }));
+  return new Blob([Uint8Array.from(atob(j.audioContent), c => c.charCodeAt(0))], { type: typeOf(fmt) });
+}
 async function ttsGenerate(text, voice, style, fmt) {
   fmt = fmt || fmtPref();
+  if (isG(voice)) return gGenerate(text, voice, fmt);
+  if (Date.now() >= OAI_TTS_END) throw new Error('OpenAI 음성이 종료됐어요. ⚙ 설정에 구글 음성 키를 넣어 주세요.');
   const a = aiCfg(); if (!a.key) throw new Error('⚙ 설정의 AI 번역 칸에 OpenAI 키를 먼저 넣어 주세요.');
   const ins = (TTS_STYLES.find(x => x[0] === style) || [])[2] || '';
   const body = { model: TTS_MODEL, voice, input: text, response_format: fmt };
@@ -557,15 +593,15 @@ function lessonVoice(l) {
     if (g && g.ck === ck) { if (g.v) return g.v; }
     else {
       let best = null, bn = 0;
-      TTS_VOICES.forEach(([voice]) => TTS_STYLES.forEach(([style]) => {
+      [...TTS_VOICES.flatMap(([voice]) => TTS_STYLES.map(([style]) => [voice, style])), ...G_VOICES.map(([v]) => [v, 'g'])].forEach(([voice, style]) => {
         const n = l.sentences.filter(s => s.en && haveAny(audioKey(s.en, voice, style))).length;
         if (n > bn) { bn = n; best = { voice, style, fixed: true }; }
-      }));
+      });
       lvGuess.set(l.id, { ck, v: best });
       if (best) return best;
     }
   }
-  return { voice: ttsVoice(), style: ttsCfg.style, fixed: false };
+  return { voice: ttsVoice(), style: ttsStyle(), fixed: false };
 }
 function rememberVoice(l, voice, style) { // 이 학습의 첫 AI 음성이 생기면 목소리를 기록
   if (!l || (l.tv && l.tv.voice === voice && l.tv.style === style)) return;
@@ -573,7 +609,9 @@ function rememberVoice(l, voice, style) { // 이 학습의 첫 AI 음성이 생�
   real.tv = { voice, style }; real.updated = Date.now(); if (l !== real) l.tv = real.tv; save();
 }
 const lvOpt = l => { const v = lessonVoice(l); return { voice: v.voice, style: v.style, lesson: l }; };
-const hasAudio = (s, l) => { if (!s || !s.en) return false; const v = lessonVoice(l || cur); return haveAny(audioKey(s.en, v.voice, v.style)); };
+// OpenAI 음성이 끝난 뒤: 예전 목소리 학습에서 음성이 없는 문장은 지금 고른 구글 목소리로 대신 만든다(학습의 목소리 기록은 그대로)
+const subVoice = v => !isG(v) && !canMake(v) && canMake(ttsVoice()) ? ttsVoice() : null;
+const hasAudio = (s, l) => { if (!s || !s.en) return false; const v = lessonVoice(l || cur), sub = subVoice(v.voice); return haveAny(audioKey(s.en, v.voice, v.style)) || !!sub && haveAny(audioKey(s.en, sub, ttsStyle())); };
 function audioBadge(l) {
   if (!voiceCfg.ai || !l.sentences || !l.sentences.length) return '';
   const n = l.sentences.filter(s => hasAudio(s, l)).length, all = l.sentences.length;
@@ -595,12 +633,13 @@ function paintAudioMarks() {
 }
 // 음성 파일 URL 얻기: 이번 접속 메모리 → 이 기기 저장소 → GitHub → 새로 만들기(과금) 순서
 async function getAudio(text, opt = {}) {
-  const voice = opt.voice || ttsVoice(), style = opt.style || ttsCfg.style, k = audioKey(text, voice, style);
+  const voice = opt.voice || ttsVoice(), style = opt.style || ttsStyle(), k = audioKey(text, voice, style);
   if (urlCache.has(k)) return urlCache.get(k);
   if (inflight.has(k)) return inflight.get(k);
   const p = (async () => {
     let blob = await idb.get(k), made = false;
     if (!blob && cfg.token && opt.remote !== false) { blob = await ghGetAudio(k).catch(() => null); if (blob) await idb.set(k, blob); }
+    if (!blob && subVoice(voice)) return getAudio(text, { ...opt, voice: subVoice(voice), style: ttsStyle(), lesson: null });
     if (!blob) { blob = await ttsGenerate(text.trim(), voice, style); made = true; await idb.set(k, blob); if (cfg.token && opt.upload !== false) queueUpload(k, blob); }
     if (!audioHave.has(k)) { audioHave.add(k); paintAudioMarks(); }
     const url = URL.createObjectURL(blob); urlCache.set(k, url);
@@ -611,7 +650,7 @@ async function getAudio(text, opt = {}) {
   inflight.set(k, p);
   try { return await p; } finally { inflight.delete(k); }
 }
-const isCached = (text, voice, style) => urlCache.has(audioKey(text, voice || ttsVoice(), style || ttsCfg.style));
+const isCached = (text, voice, style) => urlCache.has(audioKey(text, voice || ttsVoice(), style || ttsStyle()));
 
 // 하나의 audio 요소를 계속 쓴다(휴대폰에서 화면이 꺼져도 이어서 재생되도록)
 const player = new Audio(); player.preload = 'auto';
@@ -689,16 +728,17 @@ function playFailed() {
 // 문장 읽기: AI 음성이 켜져 있으면 AI, 실패하면 기기 음성으로 대신
 async function speakSent(text, r, opt, t) {
   if (!ttsOn()) return speak(text, r);
-  let url;
+  let url, why = '음성을 받지 못함';
   try { url = await getAudio(text, opt); }
   catch (e) {
+    why = e.message;
     if (t !== undefined && t !== playToken) return;
     // 인터넷이 잠깐 끊긴 경우를 위해 한 번 더 시도
-    if (t !== undefined) { await wait(1500); if (t !== playToken) return; try { url = await getAudio(text, opt); } catch {} }
+    if (t !== undefined && /인터넷/.test(e.message)) { await wait(1500); if (t !== playToken) return; try { url = await getAudio(text, opt); } catch {} }
   }
   if (!url) {
     if (t !== undefined && t !== playToken) return;
-    const e = { message: '음성을 받지 못함' };
+    const e = { message: why };
     if (!ttsWarned) { ttsWarned = true; tip('AI 음성 실패 → 기기 음성으로 읽어요 (' + e.message + ')'); }
     return speak(text, r);
   }
@@ -722,9 +762,11 @@ async function prefetch(list, t, l) {
     try { await getAudio(s.en, o); } catch { return; }
   }
 }
+const makeVoice = l => { const v = lessonVoice(l).voice; return subVoice(v) || v; }; // 실제로 새로 만들 때 쓰일 목소리
+const missWon = miss => miss.reduce((n, s) => n + wonOf(s.en.length, makeVoice(s.l)), 0);
 let bulkRun = null;
 async function makeAudio(list, label, onProg) { // 미리 만들기 / 전체 변환
-  if (!ttsOn()) { tip('AI 음성을 켜고 OpenAI 키를 넣어 주세요'); return; }
+  if (!ttsOn()) { tip('AI 음성을 켜고 구글 음성 키를 넣어 주세요'); return; }
   const my = {}; bulkRun = my;
   let done = 0, made = 0;
   for (const s of list) {
@@ -738,21 +780,21 @@ async function makeAudio(list, label, onProg) { // 미리 만들기 / 전체 변
 async function missingSentences(lsList) {
   await Promise.race([loadRemoteAudio(), wait(4000)]);
   const have = new Set([...(await idb.keys()), ...remoteHave]), out = [];
-  lsList.forEach(l => { const v = lessonVoice(l); (l.sentences || []).forEach(s => { if (s.en && !have.has(audioKey(s.en, v.voice, v.style))) out.push({ en: s.en, l }); }); });
+  lsList.forEach(l => { const v = lessonVoice(l); (l.sentences || []).forEach(s => { if (s.en && !have.has(audioKey(s.en, v.voice, v.style)) && !(subVoice(v.voice) && have.has(audioKey(s.en, subVoice(v.voice), ttsStyle())))) out.push({ en: s.en, l }); }); });
   return out;
 }
 
 const cmpSample = () => cmpText || (cur && cur.sentences && cur.sentences[0] ? cur.sentences[0].en : 'The government vowed to step up its efforts to cut the deficit, despite growing protests across the country.');
-const ttsChips = () => TTS_VOICES.map(([v, n]) => `<button class="sp ${v === ttsVoice() ? 'on' : ''}" style="padding:7px 10px;font-size:12px" data-ttsv="${v}">${v} <small style="opacity:.7">${n}</small></button>`).join('');
+const ttsChips = () => gCfg().key ? G_VOICES.map(([v, x]) => `<button class="sp ${v === ttsVoice() ? 'on' : ''}" style="padding:7px 10px;font-size:12px" data-ttsv="${v}">${v.slice(2)} <small style="opacity:.7">${x === 'm' ? '남성' : '여성'}</small></button>`).join('') : TTS_VOICES.map(([v, n]) => `<button class="sp ${v === ttsVoice() ? 'on' : ''}" style="padding:7px 10px;font-size:12px" data-ttsv="${v}">${v} <small style="opacity:.7">${n}</small></button>`).join('');
 const styleChips = () => TTS_STYLES.map(([k, n]) => `<button class="sp ${k === ttsCfg.style ? 'on' : ''}" style="padding:7px 10px;font-size:12px" data-ttss="${k}">${n}</button>`).join('');
 const fmtChips = () => [['opus', 'opus · 작은 용량 (추천)'], ['mp3', 'mp3']].map(([k, n]) => `<button class="sp ${fmtPref() === k ? 'on' : ''}" style="padding:7px 10px;font-size:12px" data-fmt="${k}" ${k === 'opus' && !canOpus ? 'disabled' : ''}>${n}</button>`).join('');
 async function fmtCompare() {
   const text = cmpSample().trim(), info = $('#fmtInfo'), set = h => { if (info) info.innerHTML = h; };
-  if (!aiCfg().key) { set('⚠ OpenAI 키를 먼저 넣어 주세요.'); return; }
+  if (!canMake(ttsVoice())) { set('⚠ 구글 음성 키를 먼저 넣어 주세요.'); return; }
   if (!canOpus) { set('이 브라우저는 opus를 재생하지 못해요.'); return; }
   stopAll(); set('두 형식으로 만드는 중…');
   try {
-    const [a, b] = await Promise.all([ttsGenerate(text, ttsVoice(), ttsCfg.style, 'mp3'), ttsGenerate(text, ttsVoice(), ttsCfg.style, 'opus')]);
+    const [a, b] = await Promise.all([ttsGenerate(text, ttsVoice(), ttsStyle(), 'mp3'), ttsGenerate(text, ttsVoice(), ttsStyle(), 'opus')]);
     const kb = x => (x.size / 1024).toFixed(0) + 'KB';
     set(`mp3 <b>${kb(a)}</b> · opus <b>${kb(b)}</b> (opus가 ${Math.round((1 - b.size / a.size) * 100)}% 작아요) — ▶ mp3 먼저, 이어서 opus를 들려줘요`);
     const ua = URL.createObjectURL(a), ub = URL.createObjectURL(b);
@@ -762,24 +804,28 @@ async function fmtCompare() {
 }
 function ttsCompareHtml() {
   return `<div class="ai-box">
-    <div class="info" style="margin-top:14px">🤖 <b>AI 음성 (OpenAI)</b> — 문장을 처음 들을 때 한 번만 만들어 저장하고, 그다음부터는 저장된 음성을 무료로 재생해요. 기사 1개(10문장) ≈ 30원. 아래 AI 번역 칸의 OpenAI 키를 써요.${cfg.token ? ' 만든 음성은 GitHub 저장소 <b>audio 폴더</b>에도 올라가서 폰·PC가 같이 써요.' : ' (GitHub 동기화를 켜면 폰·PC가 같은 음성을 같이 써요)'}</div>
+    <div class="info" style="margin-top:14px">🤖 <b>AI 음성 (구글)</b> — 문장을 처음 들을 때 한 번만 만들어 저장하고, 그다음부터는 저장된 음성을 재생해요. 구글은 한 달 100만 글자까지 무료예요(기사 1개 ≈ 1,500글자).${cfg.token ? ' 만든 음성은 GitHub 저장소 <b>audio 폴더</b>에도 올라가서 폰·PC가 같이 써요.' : ''} 예전에 만든 OpenAI 음성은 그대로 들려줘요.</div>
+    <label class="l">구글 음성 키 <small style="color:var(--sub)">(이 기기에만 저장)</small></label>
+    <input class="t" id="gKey" type="password" autocomplete="off" value="${esc(gCfg().key)}" placeholder="AIza...">
+    <button class="btn full" id="gSave" style="margin-top:8px">구글 키 저장하고 들어보기</button>
+    <p class="hint" id="gInfo">${gCfg().key ? '✓ 새 문장은 구글 음성으로 만들어요. 이번 달 이 기기에서 만든 글자: ' + gUsed().toLocaleString() + '자' : '키를 넣기 전까지는 지금처럼 OpenAI 음성(marin·cedar)을 써요. OpenAI 음성은 2027년 1월 6일에 종료돼요.'}</p>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="ttsAiOn" ${voiceCfg.ai ? 'checked' : ''}> 문장 읽기에 AI 음성 사용</label>
     <label class="toggle"><input type="checkbox" id="wordAi" ${voiceCfg.wordAi ? 'checked' : ''}> 단어·단어장 발음도 AI 음성으로 (처음 한 번은 1~2초 걸려요)</label>
     <label class="l">목소리</label>
     <div style="display:flex;flex-wrap:wrap;gap:6px" id="ttsVRow">${ttsChips()}</div>
-    <label class="l">말투 <small style="color:var(--sub)">(바꾸면 문장을 새로 만들어요)</small></label>
-    <div style="display:flex;flex-wrap:wrap;gap:6px" id="ttsSRow">${styleChips()}</div>
+    ${gCfg().key ? '' : `<label class="l">말투 <small style="color:var(--sub)">(바꾸면 문장을 새로 만들어요)</small></label>
+    <div style="display:flex;flex-wrap:wrap;gap:6px" id="ttsSRow">${styleChips()}</div>`}
     <label class="l">비교할 문장 (고쳐도 돼요)</label>
     <textarea class="t" id="cmpText" style="min-height:80px">${esc(cmpSample())}</textarea>
     <div class="two"><button class="btn gray" id="cmpDev">🔈 기기 음성</button><button class="btn" id="cmpAi">🤖 AI 음성</button></div>
     <button class="btn gray full" id="cmpBoth" style="margin-top:8px">↔ 기기 → AI 번갈아 듣기</button>
     <label class="l">저장 형식 <small style="color:var(--sub)">(새로 만드는 음성부터 적용 · 이미 만든 음성은 그대로 재생)</small></label>
     <div style="display:flex;flex-wrap:wrap;gap:6px" id="fmtRow">${fmtChips()}</div>
-    <button class="btn gray full" id="fmtCmp" style="margin-top:8px">🎧 mp3 ↔ opus 음질 비교 (약 4~5원)</button>
+    <button class="btn gray full" id="fmtCmp" style="margin-top:8px">🎧 mp3 ↔ opus 음질 비교${gCfg().key ? '' : ' (약 4~5원)'}</button>
     <p class="hint" id="fmtInfo">${canOpus ? 'opus는 말소리 전용 압축이라 mp3보다 훨씬 작아요. 위 문장을 두 형식으로 만들어 차례로 들려주고 크기도 보여줘요.' : '이 브라우저는 opus를 재생하지 못해서 mp3로 저장해요.'}</p>
     <p class="hint" id="cmpInfo">기기 음성: ${esc((pickVoice() || {}).name || '없음')}</p>
     <button class="btn gray full" id="bulkBtn" style="margin-top:6px">🎙 모든 학습 음성 한꺼번에 만들기</button>
-    <p class="hint" id="bulkInfo">평소에는 들을 때 자동으로 만들어지니 꼭 누를 필요는 없어요. 누르면 먼저 예상 비용을 보여줘요.</p>
+    <p class="hint" id="bulkInfo">평소에는 들을 때 자동으로 만들어지니 꼭 누를 필요는 없어요. 누르면 먼저 개수와 예상 비용을 보여줘요.</p>
   </div>`;
 }
 const cmpSet = h => { const el = $('#cmpInfo'); if (el) el.innerHTML = h; };
@@ -787,11 +833,10 @@ async function cmpPlayAi() {
   const text = cmpSample().trim(); if (!text) return;
   stopAll(); paintPlaying();
   const voice = ttsVoice(), cached = isCached(text), t0 = Date.now();
-  cmpSet('🤖 AI 음성 만드는 중… (' + voice + ')');
+  cmpSet('🤖 AI 음성 만드는 중… ' + vSay(voice));
   try {
     const url = await getAudio(text, { upload: false });
-    const st = (TTS_STYLES.find(x => x[0] === ttsCfg.style) || [])[1];
-    cmpSet(`🤖 ${voice} · ${st} — ${cached ? '저장된 음성 다시 재생 (무료)' : '준비 ' + ((Date.now() - t0) / 1000).toFixed(1) + '초 · 새로 만들었다면 약 ' + Math.max(0.1, text.length * WON_PER_CHAR).toFixed(1) + '원'}`);
+    cmpSet(`🤖 ${vSay(voice)}${stSay(ttsStyle())} — ${cached ? '저장된 음성 다시 재생 (무료)' : '준비 ' + ((Date.now() - t0) / 1000).toFixed(1) + '초' + (isG(voice) ? '' : ' · 새로 만들었다면 약 ' + Math.max(0.1, text.length * WON_PER_CHAR).toFixed(1) + '원')}`);
     await playAudio(url, rate, text.slice(0, 80));
   } catch (e) { cmpSet('⚠ ' + esc(e.message)); tip(e.message); }
 }
@@ -1355,22 +1400,31 @@ function tip(t) { const el = $('#tip'); el.textContent = t; el.style.display = '
 /* ---------- AI 번역 (OpenAI, 선택) ---------- */
 // 키는 이 기기의 localStorage('dne_ai')에만 저장하고, GitHub 동기화에는 절대 포함하지 않는다.
 const AIKEY = 'dne_ai';
-const aiCfg = () => Object.assign({ on: false, key: '', model: 'gpt-4o-mini' }, load(AIKEY, {}));
+const AI_MODEL = 'gpt-6-luna', AI_OLD = 'gpt-4o-mini', AI_OLD_END = Date.parse('2027-01-14T00:00:00+09:00');
+const aiCfg = () => { // 예전에 저장해 둔 모델 이름(종료되는 모델)은 새 모델로 바꿔 읽는다
+  const a = Object.assign({ on: false, key: '', model: AI_MODEL }, load(AIKEY, {}));
+  if (!a.model || /^(gpt-4o-mini|gpt-4\.1-mini|gpt-5(-mini)?)(-\d{4}-\d\d-\d\d)?$/i.test(a.model)) a.model = AI_MODEL;
+  return a;
+};
+let aiUsed = ''; // 마지막으로 실제 답한 모델(연결 테스트에 표시)
 const aiReady = () => { const a = aiCfg(); return !!(a.on && a.key); };
 async function aiAsk(system, user) {
   const a = aiCfg();
-  const body = { model: a.model || 'gpt-4o-mini', response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+  const body = { model: a.model, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
   if (/^(gpt-5|o\d)/i.test(body.model)) body.reasoning_effort = 'minimal'; // 생각 토큰을 줄여 비용 절약
+  else if (/^gpt-[6-9]/i.test(body.model)) body.reasoning_effort = 'none'; // 생각 기능 끔(기본은 켜져 있어 비용이 늘어남)
   const call = () => fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + a.key }, body: JSON.stringify(body) });
   const net = () => new Error('인터넷 연결을 확인하세요.');
   let r;
   try { r = await call(); } catch { throw net(); }
   if (r.status === 400 && body.reasoning_effort) { delete body.reasoning_effort; try { r = await call(); } catch { throw net(); } }
+  // 새 모델을 못 쓰는 상황이면, 예전 모델이 끝나는 날까지는 예전 모델로 대신
+  if ([400, 403, 404].includes(r.status) && body.model === AI_MODEL && Date.now() < AI_OLD_END) { body.model = AI_OLD; delete body.reasoning_effort; try { r = await call(); } catch { throw net(); } }
   if (!r.ok) {
     let m = ''; try { m = (await r.json()).error.message || ''; } catch {}
     throw new Error(r.status === 401 ? 'AI 키가 올바르지 않아요.' : r.status === 429 ? '사용 한도를 넘었거나 요청이 너무 많아요.' : r.status === 404 ? '모델 이름을 확인하세요. (' + body.model + ')' : 'AI 오류 (' + r.status + ') ' + m.slice(0, 80));
   }
-  const j = await r.json();
+  const j = await r.json(); aiUsed = j.model || body.model;
   try { return JSON.parse(j.choices[0].message.content); } catch { throw new Error('AI 답변을 읽을 수 없어요.'); }
 }
 const SYS_ALTS = '너는 영어 학습 앱의 사전이다. 영어 문장과 그 안의 단어(또는 숙어)가 주어진다. 이 단어가 가질 수 있는 한국어 뜻 후보를 4~6개 준다. 이 문장에서 맞을 가능성이 높은 순서로 정렬하고, current(지금 보여준 뜻)와 같은 뜻은 빼라. 각 뜻은 짧게(10자 이내), 서로 겹치지 않게. JSON만 출력: {"options":[{"ko":"뜻","pos":"품사"}]}';
@@ -1415,9 +1469,9 @@ function aiSettingsHtml() {
     <div class="info" style="margin-top:14px">🤖 <b>AI 번역 (선택)</b> — 문장 속 문맥에 맞는 단어 뜻과 숙어·구간 해석에 OpenAI를 써요. 쓴 만큼만 과금돼요(하루 단어 20개 + 구간 20개면 월 300원 안팎). 키는 <b>이 기기에만</b> 저장되고 GitHub에는 올라가지 않아요.</div>
     <label class="toggle" style="margin-top:12px"><input type="checkbox" id="aiOn" ${a.on ? 'checked' : ''}> AI 번역 사용</label>
     <label class="l">OpenAI API 키</label><input class="t" id="aiKey" type="password" value="${esc(a.key)}" placeholder="sk-...">
-    <label class="l">모델</label><input class="t" id="aiModel" value="${esc(a.model)}" placeholder="gpt-4o-mini">
+    <label class="l">모델</label><input class="t" id="aiModel" value="${esc(a.model)}" placeholder="gpt-6-luna">
     <div class="two"><button class="btn" id="aiSave">AI 설정 저장</button><button class="btn gray" id="aiTest">연결 테스트</button></div>
-    <p class="hint">OpenAI 사이트의 Usage limits에서 월 사용 한도(예: $2)를 걸어두면 안전해요. 모델을 바꾸려면 이름만 고치세요(예: gpt-5-mini). 키가 없거나 AI가 실패하면 단어는 무료 번역으로 대신해요.</p>
+    <p class="hint">OpenAI 사이트의 Usage limits에서 월 사용 한도(예: $2)를 걸어두면 안전해요. 모델을 바꾸려면 이름만 고치세요. 키가 없거나 AI가 실패하면 단어는 무료 번역으로 대신해요.</p>
   </div>`;
 }
 
@@ -1676,7 +1730,7 @@ function exprHtml() {
 }
 function xCur() { const d = xTab === 'talk' ? xTalk() : xNews(); return d && d.items ? d.items : []; }
 async function xSay(text) {
-  if (xAi && aiCfg().key) {
+  if (xAi && hasTtsKey()) {
     try { const url = await getAudio(text, {}); return await playAudio(url, rate, text.slice(0, 80)); }
     catch { if (!ttsWarned) { ttsWarned = true; tip('AI 음성 실패 → 기기 음성으로 읽어요'); } }
   }
@@ -1700,9 +1754,9 @@ function xClick(t, c) {
   }
   if (t.id === 'xKoAll') { xKo = !xKo; lsSet('dne_xko', xKo ? '1' : '0'); xHide.clear(); render(); return true; }
   if (t.id === 'xAiBtn') {
-    if (!xAi && !aiCfg().key) { tip('AI 음성은 ⚙ 설정에서 OpenAI 키를 넣어야 써요'); return true; }
+    if (!xAi && !hasTtsKey()) { tip('AI 음성은 ⚙ 설정에서 구글 음성 키를 넣어야 써요'); return true; }
     xAi = !xAi; lsSet('dne_expr_ai', xAi ? '1' : '0');
-    if (xAi) tip('🎙 AI 음성: 문장당 약 3원, 한 번 만든 음성은 저장돼서 다시 들을 땐 무료예요');
+    if (xAi) tip('🎙 AI 음성: ' + (gCfg().key ? '구글 음성(월 무료 한도 안)으로 읽어요' : '문장당 약 3원, 한 번 만든 음성은 저장돼서 다시 들을 땐 무료예요'));
     render(); return true;
   }
   if (c('[data-xko]') && !c('button')) { const id = c('[data-xko]').dataset.xko; xHide.has(id) ? xHide.delete(id) : xHide.add(id); const k = c('[data-xko]').querySelector('.xko'); if (k) k.hidden = !k.hidden; return true; }
@@ -2039,16 +2093,24 @@ document.addEventListener('click', e => {
   if (c('[data-vacc]')) { voiceCfg.acc = c('[data-vacc]').dataset.vacc; voiceCfg.name = ''; saveVoiceCfg(); render(); voicePreview(); return; }
   if (c('[data-vsex]')) { voiceCfg.sex = c('[data-vsex]').dataset.vsex; voiceCfg.name = ''; saveVoiceCfg(); render(); voicePreview(); return; }
   if (t.id === 'voiceTest') return voicePreview(true);
-  if (c('[data-ttsv]')) { voiceCfg.sex = c('[data-ttsv]').dataset.ttsv === 'cedar' ? 'm' : 'f'; saveVoiceCfg(); $('#ttsVRow').innerHTML = ttsChips(); return cmpPlayAi(); }
+  if (c('[data-ttsv]')) { const v = c('[data-ttsv]').dataset.ttsv, x = vMale(v) ? 'm' : 'f'; voiceCfg.sex = x; if (isG(v)) saveGCfg({ [x]: v }); saveVoiceCfg(); $('#ttsVRow').innerHTML = ttsChips(); return cmpPlayAi(); }
   if (c('[data-vmode]')) {
     voiceCfg.ai = c('[data-vmode]').dataset.vmode === 'ai'; saveVoiceCfg(); ttsWarned = false; render();
-    if (voiceCfg.ai && !aiCfg().key) tip('AI 음성은 ⚙ 설정에서 OpenAI 키를 넣어야 써요'); else voicePreview();
+    if (voiceCfg.ai && !hasTtsKey()) tip('AI 음성은 ⚙ 설정에서 구글 음성 키를 넣어야 써요'); else voicePreview();
     return;
   }
   if (t.id === 'lvSwitch') {
-    const v = ttsVoice(), st = ttsCfg.style;
-    if (!confirm(`이 학습을 ${v === 'cedar' ? '남성' : '여성'}(${v}) 목소리로 바꿀까요?\n들을 때 새로 만들어서 비용이 다시 들어요. (예전 음성은 지우지 않아요)`)) return;
-    rememberVoice(cur, v, st); lvGuess.delete(cur.id); render(); tip('이 학습은 이제 ' + v + ' 목소리로 들려줘요'); return;
+    const v = ttsVoice(), st = ttsStyle();
+    if (!confirm(`이 학습을 ${vSay(v)} 목소리로 바꿀까요?\n${isG(v) ? '들을 때 구글 음성으로 새로 만들어요.' : '들을 때 새로 만들어서 비용이 다시 들어요.'} (예전 음성은 지우지 않아요)`)) return;
+    rememberVoice(cur, v, st); lvGuess.delete(cur.id); render(); tip('이 학습은 이제 ' + vSay(v) + ' 목소리로 들려줘요'); return;
+  }
+  if (t.id === 'gSave') {
+    const key = $('#gKey').value.trim(), had = gCfg().key; saveGCfg({ key }); ttsWarned = false; lvGuess.clear();
+    if (!key) { render(); tip(had ? '구글 키를 지웠어요. 예전 방식으로 돌아가요' : '구글 음성 키를 먼저 넣어 주세요'); return; }
+    t.textContent = '구글 음성 확인 중…'; stopAll();
+    ttsGenerate(cmpSample().trim(), ttsVoice(), 'g').then(b => { render(); tip('✓ 구글 음성 연결 성공! 지금 들리는 목소리예요'); return playAudio(URL.createObjectURL(b), rate, '구글 음성'); })
+      .catch(e => { saveGCfg({ key: had === key ? '' : had }); const g = $('#gInfo'); if (g) g.innerHTML = '⚠ ' + esc(e.message) + ' (키를 저장하지 않았어요)'; t.textContent = '구글 키 저장하고 들어보기'; tip('⚠ ' + e.message); });
+    return;
   }
   if (t.id === 'ttsAiOn') { voiceCfg.ai = t.checked; saveVoiceCfg(); ttsWarned = false; return; }
   if (t.id === 'wordAi') { voiceCfg.wordAi = t.checked; saveVoiceCfg(); return; }
@@ -2057,8 +2119,7 @@ document.addEventListener('click', e => {
     const ss = curSet(), my = cur.id;
     missingSentences([cur]).then(miss => {
       if (!miss.length) { tip('이 학습은 이 기기에 음성이 다 있어요 ✓'); return; }
-      const won = miss.reduce((n, s) => n + s.en.length, 0) * WON_PER_CHAR;
-      tip(`🎙 ${miss.length}문장 음성 만드는 중… (최대 약 ${Math.ceil(won)}원)`);
+      tip(`🎙 ${miss.length}문장 음성 만드는 중… (${wonTxt(missWon(miss))})`);
       const btn = () => (cur && cur.id === my) ? $('#ttsPre') : null;
       if (btn()) btn().textContent = '■ 멈추기';
       makeAudio(miss, '이 학습 음성', (d, n, m, err) => { const b = btn(); if (b) b.textContent = err || d >= n ? '🎙 이 학습 음성 미리 만들기' : `■ 멈추기 ${d}/${n}`; });
@@ -2067,16 +2128,16 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'bulkBtn') {
     if (bulkRun) { bulkRun = null; t.textContent = '🎙 모든 학습 음성 한꺼번에 만들기'; return; }
-    if (!ttsOn()) { tip('위에서 "문장 읽기에 AI 음성 사용"을 켜고 OpenAI 키를 넣어 주세요'); return; }
+    if (!ttsOn()) { tip('위에서 "문장 읽기에 AI 음성 사용"을 켜고 구글 음성 키를 넣어 주세요'); return; }
     missingSentences(lessons).then(miss => {
       const info = $('#bulkInfo');
       if (!miss.length) { if (info) info.textContent = '이 기기에 모든 학습 음성이 이미 있어요 ✓'; return; }
-      const chars = miss.reduce((n, s) => n + s.en.length, 0), won = Math.ceil(chars * WON_PER_CHAR);
-      if (!confirm(`이 기기에 음성이 없는 문장 ${miss.length}개 (영어 ${chars.toLocaleString()}글자)\n예상 비용: 최대 약 ${won.toLocaleString()}원\n\n${cfg.token ? 'GitHub에 이미 있는 음성은 내려받기만 해서 실제 비용은 더 적을 수 있어요.\n' : ''}만들까요?`)) return;
+      const chars = miss.reduce((n, s) => n + s.en.length, 0), won = missWon(miss);
+      if (!confirm(`이 기기에 음성이 없는 문장 ${miss.length}개 (영어 ${chars.toLocaleString()}글자)\n예상 비용: ${won > 0 ? '최대 ' : ''}${wonTxt(won)}\n\n${cfg.token ? 'GitHub에 이미 있는 음성은 내려받기만 해서 실제 비용은 더 적을 수 있어요.\n' : ''}만들까요?`)) return;
       t.textContent = '■ 멈추기';
       makeAudio(miss, '전체 음성', (d, n, m, err) => {
         const b = $('#bulkBtn'), i = $('#bulkInfo');
-        if (i) i.textContent = `${d}/${n} 완료 · 새로 만든 것 ${m}개 (약 ${Math.ceil(m * (chars / n) * WON_PER_CHAR)}원)${err ? ' — 오류로 멈췄어요' : ''}`;
+        if (i) i.textContent = `${d}/${n} 완료 · 새로 만든 것 ${m}개${err ? ' — 오류로 멈췄어요' : ''}`;
         if (b) b.textContent = err || d >= n ? '🎙 모든 학습 음성 한꺼번에 만들기' : `■ 멈추기 (${d}/${n})`;
       });
     });
@@ -2139,12 +2200,12 @@ document.addEventListener('click', e => {
     vShow = false; render(); return;
   }
   if (t.id === 'aiSave' || t.id === 'aiTest') {
-    const a = { on: $('#aiOn').checked, key: $('#aiKey').value.trim(), model: $('#aiModel').value.trim() || 'gpt-4o-mini' };
+    const a = { on: $('#aiOn').checked, key: $('#aiKey').value.trim(), model: $('#aiModel').value.trim() || AI_MODEL };
     localStorage.setItem(AIKEY, JSON.stringify(a));
     if (t.id === 'aiSave') { tip(a.on && !a.key ? 'AI 키를 입력해야 켜져요' : 'AI 설정을 저장했어요'); return; }
     if (!a.key) { tip('AI 키를 먼저 입력하세요'); return; }
     tip('연결 테스트 중…');
-    aiWord('deficits', 'The country is running deficits north of 5% of GDP.').then(r => tip('연결 성공! deficits : ' + (r.ko || '?'))).catch(e => tip(e.message));
+    aiWord('deficits', 'The country is running deficits north of 5% of GDP.').then(r => tip('연결 성공! (' + aiUsed + ') deficits : ' + (r.ko || '?'))).catch(e => tip(e.message));
     return;
   }
   if (t.id === 'rangeBtn') {

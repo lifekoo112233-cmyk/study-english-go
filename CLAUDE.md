@@ -34,8 +34,15 @@
 - **📒 내 단어 표시**: 단어장 단어·숙어를 문장 위에 뜻으로 표시(변형 -s/-ed/-ing 인식), 📋 이 학습 단어 시트(✕로 단어장 삭제)
 - **학습 기록**: 메인에 오늘 들은 문장 수·연속 학습일·최근 7일 막대(문장 하나 끝까지 들으면 1)
 - **AI(OpenAI, 사용자 키)**: 단어 뜻·구간 해석·문법(「문」 버튼)·다른 뜻. 키는 기기 localStorage(`dne_ai`)에만 — 저장소에 절대 넣지 않음
+  - 모델 `gpt-6-luna`(2026-12-24 교체, `reasoning_effort:'none'` 필수 — 기본이 medium이라 비용 증가). 기기에 저장된 옛 모델 이름은 읽을 때 자동 교체. 실패 시 2027-01-14 전까지만 gpt-4o-mini로 대신
 
-### AI 음성 (OpenAI `gpt-4o-mini-tts`)
+### AI 음성 (구글 Chirp 3 HD, 2026-12-24~)
+- 구글 키(`dne_gtts`, 이 기기에만)가 있으면 새 음성은 구글로 생성. 목소리 id `g-Aoede`처럼 `g-` 접두어, style은 항상 `g`(말투 없음). 키가 없으면 아래 OpenAI 방식(2027-01-06 종료)
+- `audioKey`의 `TTS_MODEL` 문자열은 **바꾸지 말 것** — 파일 이름 계산에 들어가서 바꾸면 기존 음성을 못 찾음
+- 예전 marin·cedar 학습은 그대로 재생. 종료 후 빈 문장만 지금 구글 목소리로 대신(`subVoice`)
+- 무료 한도(월 100만 자) 보호: 기기별 월 30만 자 넘으면 생성 중단(`G_LIMIT`, `dne_gused`)
+
+### 예전 AI 음성 (OpenAI `gpt-4o-mini-tts`)
 - 목소리 2개만 사용: **여성 `marin` / 남성 `cedar`**, 말투 기본 `news`(뉴스 앵커)
 - 문장마다 한 번만 생성 → 기기 IndexedDB(`dne_audio`) + 저장소 `audio/`에 업로드 → 이후 무료 재생
 - 파일 키: `voice/cyrb53(model|voice|style|text)`. **배속은 재생 속도만 바꿈(재생성 없음)** — 0.8×/0.5×는 소리가 다소 갈라지는 것을 알고 그대로 쓰기로 함
@@ -47,7 +54,7 @@
 - 용량: mp3 문장당 ≈110KB. Pages 한도 1GB — 700MB 근처면 오래된 음성 정리 기능 검토
 
 ### 기기별 설정(localStorage, 동기화 안 됨)
-`dne_cfg`(GitHub 토큰·저장소), `dne_ai`(OpenAI 키), `dne_voice`(AI/기기, 성별, 억양, wordAi, fmt), `dne_tts`(말투), `dne_mine`, `dne_wake`, `dne_dev`(기기 id) 등
+`dne_cfg`(GitHub 토큰·저장소), `dne_ai`(OpenAI 키), `dne_voice`(AI/기기, 성별, 억양, wordAi, fmt), `dne_tts`(말투), `dne_gtts`(구글 음성 키·목소리), `dne_gused`(이번 달 구글 글자 수), `dne_mine`, `dne_wake`, `dne_dev`(기기 id) 등
 
 ## 작업 방법
 - 수정 후 헤드리스 크로미움(Playwright)으로 화면·동작 확인. OpenAI·GitHub 호출은 가짜 응답으로 테스트(실제 키 없음)
