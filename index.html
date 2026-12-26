@@ -1463,6 +1463,8 @@ const SYS_WORD = '너는 영어 학습 앱의 사전이다. 영어 문장과 그
 const SYS_PHRASE = '너는 영어 학습 앱의 선생님이다. 영어 문장과 그 안에서 학습자가 선택한 구간(단어, 숙어, 구동사, 표현)이 주어진다. 선택 구간이 그 문장에서 뜻하는 바를 한국어로 해석하고, 숙어·관용구·구동사·문법상 알아둘 점이나 뉘앙스가 있으면 쉽게 설명한다. JSON만 출력: {"ko":"선택 구간의 자연스러운 한국어 해석(짧게)","note":"설명 1~2문장(없으면 빈 문자열)","idiom":true 또는 false}';
 const aiWord = (word, sentence) => aiAsk(SYS_WORD, JSON.stringify({ sentence, word }));
 const aiPhrase = (phrase, sentence) => aiAsk(SYS_PHRASE, JSON.stringify({ sentence, selection: phrase }));
+// 이 폰에 설치된 「영어 톡톡」 앱(com.dne.toktok)만 받을 수 있는 주소 — 저장된 키를 넘겨준다
+const tokLink = () => 'intent://keys?' + [['o', aiCfg().key], ['g', gCfg().key]].filter(x => x[1]).map(x => x[0] + '=' + encodeURIComponent(x[1])).join('&') + '#Intent;scheme=dnetoktok;package=com.dne.toktok;end';
 function aiSettingsHtml() {
   const a = aiCfg();
   return `<div class="ai-box">
@@ -1472,6 +1474,8 @@ function aiSettingsHtml() {
     <label class="l">모델</label><input class="t" id="aiModel" value="${esc(a.model)}" placeholder="gpt-6-luna">
     <div class="two"><button class="btn" id="aiSave">AI 설정 저장</button><button class="btn gray" id="aiTest">연결 테스트</button></div>
     <p class="hint">OpenAI 사이트의 Usage limits에서 월 사용 한도(예: $2)를 걸어두면 안전해요. 모델을 바꾸려면 이름만 고치세요. 키가 없거나 AI가 실패하면 단어는 무료 번역으로 대신해요.</p>
+    ${/Android/i.test(navigator.userAgent) && (a.key || gCfg().key) ? `<a class="btn gray full" id="toTok" style="display:block;text-align:center;text-decoration:none;box-sizing:border-box;margin-top:8px" href="${esc(tokLink())}">📲 톡톡 앱으로 키 보내기</a>
+    <p class="hint">이 폰의 「영어 톡톡」 앱에만 키를 넘겨줘요. 인터넷으로 보내지 않아요.</p>` : ''}
   </div>`;
 }
 

@@ -14,6 +14,7 @@
 | `manifest.json`, `icon-*.png` | 홈 화면 설치용 |
 | `expressions.json` | 💬 오늘의 표현 A(회화) 365개 `{items:[{e,k,d:[[en,ko]…],t}]}` — 날짜별 `(일수×7) % 365`번째 |
 | `admin.html` | 예전 관리 페이지(지금은 안 씀) |
+| `app/` | 📱 「영어 톡톡」 안드로이드 앱 설치 파일(`toktok.apk`, `version.txt`). 소스는 `news-data/toktok/` — 여기엔 완성본만 복사 |
 | `data/` | **앱이 자동으로 쓰는 동기화 데이터 — 손으로 고치지 말 것** |
 | `audio/<voice>/<hash>.mp3·.opus` | AI 음성 파일(앱이 자동 업로드) |
 
@@ -35,6 +36,9 @@
 - **학습 기록**: 메인에 오늘 들은 문장 수·연속 학습일·최근 7일 막대(문장 하나 끝까지 들으면 1)
 - **AI(OpenAI, 사용자 키)**: 단어 뜻·구간 해석·문법(「문」 버튼)·다른 뜻. 키는 기기 localStorage(`dne_ai`)에만 — 저장소에 절대 넣지 않음
   - 모델 `gpt-6-luna`(2026-12-24 교체, `reasoning_effort:'none'` 필수 — 기본이 medium이라 비용 증가). 기기에 저장된 옛 모델 이름은 읽을 때 자동 교체. 실패 시 2027-01-14 전까지만 gpt-4o-mini로 대신
+
+- **📲 톡톡 앱으로 키 보내기**(설정, 안드로이드에서 키가 있을 때만 보임): `tokLink()` — 이 폰의 `com.dne.toktok` 앱에만 OpenAI·구글 키 전달
+- `expressions.json`과 `data/lessons`의 `expr` 형식은 톡톡 앱 위젯도 읽으니 바꿀 때 같이 확인
 
 ### AI 음성 (구글 Chirp 3 HD, 2026-12-24~)
 - 구글 키(`dne_gtts`, 이 기기에만)가 있으면 새 음성은 구글로 생성. 목소리 id `g-Aoede`처럼 `g-` 접두어, style은 항상 `g`(말투 없음). 키가 없으면 아래 OpenAI 방식(2027-01-06 종료)
