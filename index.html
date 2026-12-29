@@ -311,7 +311,7 @@ async function openNews(file) {
   } catch { tip('기사를 불러오지 못했어요'); }
 }
 function newsListHtml() {
-  if (!newsIdx) { loadNews(); return `<div class="empty">${newsErr ? esc(newsErr) + '<br><button class="btn gray" id="newsRe" style="margin-top:10px">다시 시도</button>' : '기사 목록 불러오는 중…'}</div>`; }
+  if (!newsIdx) { if (!newsErr) loadNews(); return `<div class="empty">${newsErr ? esc(newsErr) + '<br><button class="btn gray" id="newsRe" style="margin-top:10px">다시 시도</button>' : '기사 목록 불러오는 중…'}</div>`; }
   const list = [...newsIdx].sort((a, b) => b.date.localeCompare(a.date));
   const saved = new Set(lessons.map(l => l.newsId).filter(Boolean));
   return `<div class="info" style="margin-top:12px">📰 매일 아침 CNN 주요 기사가 자동으로 올라와요${newsUpd ? ` (마지막 ${esc(newsUpd.slice(5, 16).replace('T', ' '))})` : ''}. 번역·단어 뜻은 <b>무료</b>, 문법 분석은 <b>문</b> 버튼을 누를 때만 AI를 써요.</div>` +
@@ -1077,7 +1077,36 @@ function hPick(i) {
   hSel = { a, b }; render();
   playAllLessons({ a, b });
 }
-function paintPlaying() { document.querySelectorAll('.s').forEach((el, i) => el.classList.toggle('playing', i === playingKey)); }
+function paintPlaying() {
+  if (playingKey !== null && cur) { kbIdx = playingKey; kbLid = cur.id; }
+  document.querySelectorAll('.s').forEach((el, i) => el.classList.toggle('playing', i === playingKey));
+}
+/* PC 키보드: 스페이스 = 지금 문장 처음부터 다시(다 들으면 다음 문장으로 계속), ← / → = 이전 / 다음 문장부터 재생
+   구간 반복 중이면 그 구간 안에서, 전체 듣기 중이면 전체 듣기를 이어서 */
+let kbIdx = 0, kbLid = null;
+function kbPlay(i) {
+  if (!cur || !curSet().length) return;
+  const n = curSet().length;
+  i = Math.max(0, Math.min(n - 1, i)); kbIdx = i; kbLid = cur.id;
+  const r = resume, active = playing || playingKey !== null;
+  if (active && r && r.lid === cur.id && r.kind === 'loop') return playLoop(r.a, r.b, Math.max(r.a, Math.min(r.b, i)));
+  if (active && allPlay && r && r.kind === 'all') return playAllLessons(r.range, { lid: cur.id, i, r: r.r });
+  if (playing) stopAll(); // playSet은 재생 중이면 '정지' 버튼처럼 동작하므로 먼저 멈춤
+  return playSet(i, 0);
+}
+document.addEventListener('keydown', e => {
+  if (view !== 'study' || !cur || e.altKey || e.ctrlKey || e.metaKey) return;
+  const tg = e.target;
+  if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+  const isSpace = e.code === 'Space' || e.key === ' ';
+  if (!isSpace && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault(); // 화면 스크롤·버튼 눌림 막기
+  if (tg && tg.blur && tg.tagName === 'BUTTON') tg.blur();
+  if (e.repeat) return;
+  if (kbLid !== cur.id) { kbLid = cur.id; kbIdx = resume && resume.lid === cur.id ? resume.i : 0; }
+  if (isSpace) kbPlay(kbIdx);
+  else kbPlay(kbIdx + (e.key === 'ArrowRight' ? 1 : -1));
+});
 
 /* ---------- 문장 분리 ---------- */
 const hasKo = s => /[가-힣]/.test(s);
@@ -1152,7 +1181,10 @@ function renderHome() {
       <button class="btn gray" id="playAllLessons">🔊 전체 듣기</button>
       <button class="btn ${hMode ? '' : 'gray'}" id="hAB">🔁 구간 반복${hMode ? ' ON' : ''}</button>
     </div>
-    <button class="btn ${sleepEnd ? '' : 'gray'} full" id="hSleep" style="margin-top:8px">😴 취침 타이머 ${sleepEnd ? '— <span data-sleepleft>' + sleepLeft() + '분 남음</span> (끄기)' : '30분'}</button>
+    <div class="two" style="margin-top:8px">
+      <button class="btn ${sleepEnd ? '' : 'gray'}" id="hSleep">😴 ${sleepEnd ? '<span data-sleepleft>' + sleepLeft() + '분 남음</span> (끄기)' : '취침 30분'}</button>
+      <button class="btn gray" id="hPrint">🖨 인쇄</button>
+    </div>
     ${hMode ? `<div class="info" style="margin-top:8px">🔁 <b>${hSel && hSel.b == null ? '끝 목록을 누르세요' : '시작 목록 → 끝 목록을 차례로 누르세요'}</b> — 누른 구간만 계속 반복해요. 멈추려면 학습 화면의 ■ 정지.</div>` : ''}
     ${list.length ? list.map((l, i) => {
       const lo = hSel ? Math.min(hSel.a, hSel.b == null ? hSel.a : hSel.b) : -1, hi = hSel ? Math.max(hSel.a, hSel.b == null ? hSel.a : hSel.b) : -1;
@@ -1173,10 +1205,21 @@ function renderHome() {
   </div>`;
 }
 
+// 'Step48'처럼 번호 붙은 제목 중 가장 큰 번호 + 1 → 'Step49' (형식은 가장 큰 번호의 제목을 따름)
+function nextStepTitle() {
+  let max = 0, head = 'Step';
+  lessons.forEach(l => {
+    if (!l || l.del || l.newsId) return;
+    const m = String(l.title || '').match(/^\s*(step)(\s*[-_]?\s*)(\d+)\s*$/i);
+    if (m && +m[3] > max) { max = +m[3]; head = m[1] + m[2]; }
+  });
+  return max ? head + (max + 1) : '';
+}
 function renderAdd() {
+  if (!add.rows && !add.title && !add.autoT) { add.title = nextStepTitle(); add.autoT = true; }
   if (!add.rows) {
     $('#app').innerHTML = `<div class="pad">
-      <label class="l">제목 (비우면 첫 문장으로 자동)</label>
+      <label class="l">제목 (다음 Step 번호가 자동으로 들어가요 · 고쳐도 돼요, 비우면 첫 문장으로)</label>
       <input class="t" id="aTitle" value="${esc(add.title)}" placeholder="예: 프랑스 예산 삭감과 시위">
       <label class="l">날짜</label>
       <input class="t" id="aDate" type="date" value="${esc(add.date)}">
@@ -1350,6 +1393,45 @@ function printBuild(root) {
   });
   pages.forEach((p, i) => { const sp = p.querySelector('.ph span'); sp.textContent += ' · ' + (i + 1) + ' / ' + pages.length; });
 }
+// 목록 화면 인쇄: 학습을 골라(하나·범위·전체) 학습마다 A4 세로로 이어서 인쇄
+let prSel = new Set();
+function prListHtml() {
+  const list = sortedLessons().filter(l => l.sentences && l.sentences.length);
+  return list.map((l, i) => `<label class="gp" style="display:flex;align-items:center;gap:10px;cursor:pointer;margin:0">
+      <input type="checkbox" data-prc="${l.id}" ${prSel.has(l.id) ? 'checked' : ''} style="width:20px;height:20px;flex:none">
+      <span style="flex:1"><b>${i + 1}. ${esc(l.title)}</b> <small style="color:var(--sub)">${esc(l.date)} · ${l.sentences.length}문장</small></span></label>`).join('');
+}
+function openPrintSheet() {
+  const n = sortedLessons().filter(l => l.sentences && l.sentences.length).length;
+  sheetData = null;
+  openSheet(`<div class="sh-top"><b>🖨 인쇄할 학습 고르기</b><button class="sh-x" data-pclose="1">✕</button></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+      <button class="sp" data-prq="all">전체 ${n}개</button><button class="sp" data-prq="r5">최근 5개</button><button class="sp" data-prq="none">선택 해제</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:14px">
+      목록 <input class="t" id="prA" type="number" min="1" max="${n}" placeholder="1" style="width:70px;padding:8px"> 번 ~
+      <input class="t" id="prB" type="number" min="1" max="${n}" placeholder="5" style="width:70px;padding:8px"> 번
+      <button class="sp" data-prq="range">범위 선택</button>
+    </div>
+    <div class="gr" id="prList" style="max-height:40vh">${prListHtml()}</div>
+    <button class="btn full" id="prGo" style="margin-top:10px">🖨 선택한 <span id="prCnt">${prSel.size}</span>개 인쇄</button>
+    <p class="hint" style="margin:6px 0 0">학습마다 A4 세로 한 장(길면 두 장)씩, 오래된 것부터 Step 순서대로 나와요. 번호는 목록 순서(맨 위가 1번)예요.</p>`);
+}
+function prRefresh() { const l = $('#prList'); if (l) l.innerHTML = prListHtml(); const c = $('#prCnt'); if (c) c.textContent = prSel.size; }
+function printLessons(ids) {
+  const ls = lessons.filter(l => ids.has(l.id) && l.sentences && l.sentences.length).sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
+  if (!ls.length) { tip('인쇄할 학습을 골라 주세요'); return; }
+  closeSheet(); tip(`🖨 ${ls.length}개 학습 인쇄 화면 준비 중…`);
+  setTimeout(() => {
+    const old = document.getElementById('printRoot'); if (old) old.remove();
+    const root = document.createElement('div'); root.id = 'printRoot'; document.body.appendChild(root);
+    const keep = cur;
+    try { ls.forEach(l => { cur = l; printBuild(root); }); } finally { cur = keep; }
+    const done = () => { root.remove(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 80);
+  }, 50);
+}
 function printLesson() {
   if (!cur || !curSet().length) { tip('인쇄할 문장이 없어요.'); return; }
   const old = document.getElementById('printRoot'); if (old) old.remove();
@@ -1387,6 +1469,7 @@ function renderStudy() {
         </div>
       </div>`).join('')}
     </div>
+    <p class="hint">⌨ PC 키보드: <b>스페이스</b> = 지금 문장 처음부터 다시(다 들으면 다음 문장으로), <b>← →</b> = 이전·다음 문장</p>
     <p class="hint">영어 단어를 누르면 뜻이 나오고 <b>단어장에 자동 저장</b>돼요. 뜻이 문장과 안 맞으면 그 단어를 <b>두 번 탁탁</b> 누르세요 — 다른 뜻으로 바뀌어요. 숙어나 구간은 위의 <b>✂ 구간 해석</b>을 켜고 시작·끝 단어를 누르세요. <b>한</b> 버튼은 문장 번역, <b>문</b> 버튼은 AI 문법 해석(저장돼요), ▶는 <b>문장 반복</b> 횟수만큼 들려줘요.</p>
     <div class="bar" id="bar" style="display:flex;gap:8px">${barHtml()}</div>
   </div>
@@ -1620,11 +1703,13 @@ let xArch = null, xList = null, xErr = '', xTab = lsGet('dne_xtab', 'talk'), xOf
   xAi = lsGet('dne_expr_ai', '0') === '1', xFold = lsGet('dne_xfold', '0') === '1';
 const xDay = off => { const d = new Date(); d.setDate(d.getDate() + off); return d; };
 const xDate = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+let xErrAt = 0;
 async function loadExpr() {
-  if (xList || xErr === 'busy') return;
+  // 실패한 뒤 1분 안에는 다시 시도하지 않음 — 인터넷이 끊겼을 때 '실패 → 다시 그리기 → 또 불러오기'가 끝없이 도는 것 방지
+  if (xList || xErr === 'busy' || (xErr && Date.now() - xErrAt < 60000)) return;
   xErr = 'busy';
   try { const r = await fetch('expressions.json', { cache: 'no-cache' }); if (!r.ok) throw new Error('HTTP ' + r.status); xList = (await r.json()).items || []; xErr = ''; }
-  catch (e) { xErr = '표현 목록을 불러오지 못했어요'; }
+  catch (e) { xErr = '표현 목록을 불러오지 못했어요'; xErrAt = Date.now(); }
   if (view === 'home') render();
 }
 // A: 날짜마다 정해진 표현(365개를 7칸씩 건너뛰며 — 비슷한 표현이 연달아 나오지 않게)
@@ -2078,6 +2163,7 @@ if ('mediaSession' in navigator) {
   });
 }
 document.addEventListener('change', e => {
+  if (e.target.dataset && e.target.dataset.prc) { const id = e.target.dataset.prc; e.target.checked ? prSel.add(id) : prSel.delete(id); const c = $('#prCnt'); if (c) c.textContent = prSel.size; return; }
   if (e.target.id === 'voiceSel') { voiceCfg.name = e.target.value; saveVoiceCfg(); voicePreview(true); }
 });
 document.addEventListener('click', e => {
@@ -2272,6 +2358,21 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'mineBtn') { showMine = !showMine; lsSet('dne_mine', showMine ? '1' : '0'); paintMine(); t.className = showMine ? 'on' : ''; t.textContent = '📒 내 단어 ' + (showMine ? '표시 ON' : '표시'); return; }
   if (c('#printBtn')) return printLesson();
+  if (c('#hPrint')) return openPrintSheet();
+  if (c('[data-prq]')) {
+    const q = c('[data-prq]').dataset.prq, list = sortedLessons().filter(l => l.sentences && l.sentences.length);
+    if (q === 'all') prSel = new Set(list.map(l => l.id));
+    else if (q === 'r5') prSel = new Set(list.slice(0, 5).map(l => l.id));
+    else if (q === 'none') prSel = new Set();
+    else if (q === 'range') {
+      const a = parseInt(($('#prA') || {}).value, 10), b = parseInt(($('#prB') || {}).value, 10);
+      if (!a || !b) { tip('몇 번부터 몇 번까지인지 적어 주세요'); return; }
+      const lo = Math.max(1, Math.min(a, b)), hi = Math.min(list.length, Math.max(a, b));
+      prSel = new Set(list.slice(lo - 1, hi).map(l => l.id));
+    }
+    prRefresh(); return;
+  }
+  if (c('#prGo')) return printLessons(prSel);
   if (c('#mineList')) return openMineSheet();
   if (c('[data-mdel]')) {
     const v = vocab.find(x => x.k === c('[data-mdel]').dataset.mdel);
